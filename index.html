@@ -1979,7 +1979,13 @@ const LIST_LINE = /^\s*[0-9０-９]+\s*[\.．、:：)）]?\s/;
 const AFTERWORD_HEAD = /^\s*■?\s*あとがき/;
 const NOTE_HEAD = /^\s*(■|オマージュ|概要欄|【)/;
 const isTitleLine = (t) => t.startsWith('📙') || t.startsWith('💴');
-const cleanTitle = (t) => t.replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '').replace(/\s+[vV]\d+(\.\d+)?\s*$/, '').trim();
+// 題名の頭の 💴📙 を外したもの。末尾の「v39」のような版の番号は、画面には出し（2026-12-02・本人の希望）、声では読まない
+const showTitle = (t) => t.replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '').trim();
+const cleanTitle = (t) => showTitle(t).replace(/\s+[vV]\d+(\.\d+)?\s*$/, '').trim();
+// 読む文章に入れる題名の行：版の番号は、ルビの形（｜画面の字《読み》）にして、画面にだけ出す
+const titleLine = (x) => (x.show === x.say || /[｜|《》\n]/.test(x.show) ? x.say : `｜${x.show}《${x.say}》`);
+// 前の版で版の番号を外して覚えた題名は、同じ題名に番号が付いたものに直す（自分で付け直した名前はそのまま）
+const upTitle = (old, fresh) => (old && fresh && old !== fresh && cleanTitle(fresh) === old ? fresh : old || fresh);
 
 // 話ごとの題名も返す。line は読む部分だけにした文章の中の行、rawLine は元の文章の中の行（どちらも題名の最初の行）
 function parseScript(raw, { afterword = false } = {}) {
@@ -2011,9 +2017,9 @@ function parseScript(raw, { afterword = false } = {}) {
       if (t.startsWith('■') || RULE_LINE.test(t)) break;
       if (META_LINE.test(t) || LIST_LINE.test(t)) continue;
       const c = cleanTitle(t);
-      if (SPEAKABLE.test(c)) titles.push(c);
+      if (SPEAKABLE.test(c)) titles.push({ say: c, show: showTitle(t) });
     }
-    heads.push({ start, title: titles[0] || '' });
+    heads.push({ start, title: titles[0]?.say || '' });
     let end = nextRule;
     for (let j = r + 1; j < nextRule; j++) {
       const t = lines[j].trim();
@@ -2023,8 +2029,8 @@ function parseScript(raw, { afterword = false } = {}) {
     prevEnd = end;
     if (!body.some((l) => SPEAKABLE.test(l))) return;
     if (out.length) out.push('', '◇', '');
-    if (titles.length) stories.push({ title: titles[0], sub: titles.slice(1).join(' '), line: out.length, rawLine: start });
-    out.push(...titles, '', ...body);
+    if (titles.length) stories.push({ title: titles[0].show, sub: titles.slice(1).map((x) => x.show).join(' '), line: out.length, rawLine: start });
+    out.push(...titles.map(titleLine), '', ...body);
     if (!afterword) return;
     // あとがき：本文の後ろ、次の題名までにある「あとがき」の見出しから、次の見出し・区切り線の手前まで
     for (let j = end; j < lines.length && !isTitleLine(lines[j].trim()); j++) {
@@ -2375,7 +2381,7 @@ async function rememberDoc() {
   const old = await docGet(id);
   if (ctrl !== R.ctrl) return;
   R.doc = {
-    id, title: old?.title || R.title, profile: R.profile, dict: R.dict, filter: R.filter, chars: R.total, n: R.chunks.length,
+    id, title: upTitle(old?.title, R.title), profile: R.profile, dict: R.dict, filter: R.filter, chars: R.total, n: R.chunks.length,
     keys: R.chunkKeys,
     createdAt: old?.createdAt || now, updatedAt: now, pos: { i: R.idx, t: 0, done: false },
   };
@@ -2401,7 +2407,7 @@ function updateMedia() {
 
 // 台本は、いちばん上の行（アルバム名や作品名）を名前にする
 function titleOf(text, filter, chunks) {
-  const firstLine = filter ? cleanTitle(text.split('\n').find((l) => SPEAKABLE.test(l)) || '') : '';
+  const firstLine = filter ? showTitle(text.split('\n').find((l) => SPEAKABLE.test(l)) || '') : '';
   return (firstLine || chunks[0].display[0] || '').replace(/\s+/g, ' ').slice(0, 40);
 }
 // auto：前の話から続けて流すとき。見ている画面はそのままにする
@@ -2433,7 +2439,7 @@ function startReading(text, from = 0, offset = 0, doc = null, auto = false, star
   R.ctrl = new AbortController();
   R.textHash = hash(text);
   R.sig = sessionSig(text, R.dict, R.filter);
-  R.title = doc?.title || titleOf(text, R.filter, R.chunks);
+  R.title = upTitle(doc?.title, titleOf(text, R.filter, R.chunks));
   R.finished = false;
   $('#docTitle').textContent = R.title;
   renderChunks();
