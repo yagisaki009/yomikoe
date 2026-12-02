@@ -2599,9 +2599,13 @@ function togglePlay() {
   }
   const ready = !R.finished && audio.currentSrc && audio.currentSrc === R.urls.get(R.idx);
   if (ready) {
-    R.wantPlay = true;
-    audio.play().catch(() => { R.wantPlay = false; renderPlay(); });
-    renderPlay();
+    // 止めた所から鳴らすときも、同じ音声を読み込み直してから鳴らす（2026-12-02）。iPhoneでは、Bluetoothを外したあと、
+    // 同じ音声のまま再生すると、音の出口が外したBluetoothのままで、スピーカーから鳴らないことがある（WebKitの不具合 307348）。
+    // 読み込み直すと、そのときの出口につなぎ直される
+    const at = audio.currentTime || 0;
+    plog(`段落${R.idx + 1} を${at.toFixed(1)}秒から読み込み直して鳴らす${visMark()}`);
+    unlock(audio);
+    playIndex(R.idx, at);
   } else {
     unlock(audio);
     playIndex(R.finished ? 0 : R.idx);
@@ -2654,6 +2658,24 @@ audio.addEventListener('pause', () => {
   if (audio.ended || R.swapping || quiet()) return;
   if (R.wantPlay && !R.waiting) { plog(`段落${R.idx + 1} の途中で止められた（ロック画面・電話・ほかの音など）${visMark()}`); keepBlocked = true; R.wantPlay = false; savePos(); renderPlay(); beat(true); }
 });
+// 「再生中」なのに音が5秒進まないときは、止まった状態にそろえる（2026-12-02）。iPhoneでBluetoothを外すと、
+// 止まった知らせが来ないまま、音だけ出なくなることがある（WebKitの不具合 213854）。画面は「再生中」のままなので、
+// 再生ボタンを押すと一時停止になってしまい、2回押さないと戻らなかった。勝手には鳴らし直さない（外したイヤホンの代わりに、急にスピーカーから鳴らないように）
+let stallT = -1, stallAt = 0;
+setInterval(() => {
+  const on = R.wantPlay && !R.waiting && !R.swapping && !R.gap && !audio.paused && !quiet() && !!audio.currentSrc && audio.currentSrc === R.urls.get(R.idx);
+  if (!on || audio.currentTime !== stallT) { stallT = on ? audio.currentTime : -1; stallAt = Date.now(); return; }
+  if (Date.now() - stallAt < 5000) return;
+  plog(`段落${R.idx + 1} 再生中なのに${audio.currentTime.toFixed(1)}秒から進まないので、止まった状態にした（読み込み ${audio.readyState}・通信 ${audio.networkState}）${visMark()}`);
+  stallT = -1;
+  R.wantPlay = false;
+  audio.pause();
+  savePos();
+  renderPlay();
+  beat(true);
+}, 1000);
+// 音の出口（Bluetooth・スピーカーなど）が変わったことが分かれば、記録に残す（iPhoneでは知らせが来ないこともある）
+try { navigator.mediaDevices?.addEventListener?.('devicechange', () => plog(`音の出口が変わったと知らせが来た（${R.wantPlay ? '再生中' : '止めている'}・${audio.paused ? '止まっている' : '鳴っている'}）${visMark()}`)); } catch { /* 使えない */ }
 audio.addEventListener('play', () => {
   if (quiet()) return;
   audio.playbackRate = settings.rate;
