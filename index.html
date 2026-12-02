@@ -234,6 +234,13 @@ body.has-player main { padding-bottom: 190px; }
 .vol svg { width: 20px; height: 20px; }
 .vol input { width: 92px; padding: 0; border: 0; background: transparent; accent-color: var(--accent); cursor: pointer; }
 @media (max-width: 480px) { .vol input { width: 64px; } }
+/* スマホの幅では、「第1話・1 / 16段落・残り約○分」が道具に押されて「…」で切れるので、この文だけで1行使う（2026-12-02） */
+@media (max-width: 600px) {
+  .player-row { flex-wrap: wrap; row-gap: 6px; }
+  .player-row .status { flex: 1 0 100%; text-align: center; }
+  .player-tools { margin-inline: auto; }
+  body.has-player main { padding-bottom: 220px; }
+}
 .rate { flex: none; box-sizing: border-box; height: 29px; display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; background: transparent; padding: 0 10px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 /* おやすみタイマー：見た目はボタン、押すとiPhoneの選ぶ画面が出る */
 .sleep { position: relative; display: inline-flex; align-items: center; gap: 4px; line-height: normal; color: var(--muted); }
