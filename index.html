@@ -214,6 +214,8 @@ body.has-player main { padding-bottom: 190px; }
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
+/* iPhoneで画面の高さが縮んだまま戻らないとき、ずれた分だけ下へ戻す（--vp-lost は JS が入れる。ふだんは 0） */
+.player { translate: 0 var(--vp-lost, 0px); }
 .player > * { max-width: 720px; margin-inline: auto; }
 .seek { position: relative; display: flex; align-items: center; height: 22px; margin-top: -6px; cursor: pointer; touch-action: none; }
 .seek:focus-visible { outline-offset: 0; border-radius: 4px; }
@@ -2081,6 +2083,9 @@ const sessionSig = (text, dict, filter) => hash(text + '\u0000' + dict + '\u0000
 /* ---------- 画面 ---------- */
 let lastView = 'edit';
 function showView(name) {
+  // 入力欄が出たまま画面を切りかえると、iPhoneの画面の高さが縮んだまま戻らないことがあるので、先にキーボードを閉じる
+  const a = document.activeElement;
+  if (a && a !== document.body && !$(`#${name}View`).contains(a)) a.blur?.();
   for (const v of ['edit', 'read', 'history', 'marks']) $(`#${v}View`).hidden = v !== name;
   if (name === 'edit' || name === 'read') lastView = name;
   if (name === 'read') setTimeout(() => setNow(R.idx, true), 0);
@@ -2909,7 +2914,64 @@ function renderSleep() {
   $('#sleepSel').setAttribute('aria-label', !on ? 'おやすみタイマー' : `おやすみタイマー（${sleepT.mode === 'end' ? 'この話の終わりで止める' : `あと${min}分で止める`}）`);
   if (!on) $('#sleepSel').value = '0';
 }
-$('#sleepSel').addEventListener('change', (e) => setSleep(e.target.value));
+$('#sleepSel').addEventListener('change', (e) => { setSleep(e.target.value); e.target.blur(); });
+
+// iPhoneで、キーボードや選ぶ画面を閉じたあと、画面の高さが縮んだまま戻らず、
+// 下に付いているはずのプレーヤーが真ん中あたりに浮いてしまうことがある（iOS 26 の不具合。2026-12-03）。
+// 気づいたら ① iPhoneに画面を測り直させる ② それでも戻らなければ、プレーヤーをずれた分だけ下へ戻す。
+const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const typing = () => {
+  const a = document.activeElement;
+  if (!a || !a.getClientRects().length) return false; // 隠れた入力欄はキーボードを出さない
+  return a.isContentEditable || a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(range|checkbox|radio|button|submit|reset|file|color)$/.test(a.type));
+};
+const vpFull = {}; // 画面の幅ごとに、いちばん高かったときの高さ（ホーム画面のアプリでは、これが本来の高さ）
+let vpLost = 0, vpTried = '', vpT = 0;
+function vpSet(px) {
+  if (px === vpLost) return;
+  vpLost = px;
+  document.documentElement.style.setProperty('--vp-lost', `${px}px`);
+}
+function vpGap() {
+  const vv = window.visualViewport;
+  if (vv && Math.abs(vv.scale - 1) > 0.01) return null; // 指で拡大しているときは触らない
+  const w = innerWidth, h = innerHeight;
+  let gap = Math.max(0, Math.round(vv?.offsetTop || 0)); // 見えている所が下へずれたまま
+  if (standalone()) {
+    if (h > (vpFull[w] || 0)) vpFull[w] = h;
+    gap += vpFull[w] - h; // 高さが縮んだまま
+  }
+  return gap;
+}
+const vpShape = () => { const vv = window.visualViewport; return `高さ${innerHeight}・見えている所${Math.round(vv?.height || 0)}・ずれ${Math.round(vv?.offsetTop || 0)}・本来${vpFull[innerWidth] || '?'}`; };
+function vpCheck(why) {
+  if (typing()) return; // キーボードが出ているあいだは、縮んでいて正しい
+  const gap = vpGap();
+  if (gap === null) return;
+  if (gap <= 4) {
+    if (vpLost) plog('画面の高さが元に戻ったので、プレーヤーの位置も元に戻した');
+    vpTried = '';
+    return vpSet(0);
+  }
+  const now = vpShape();
+  if (vpTried === now) return; // 同じ形で一度試して戻らなかった：ずらしたままにする
+  // ① 画面全体を一瞬なくしてすぐ戻すと、iPhoneが高さを測り直す（読んでいた位置は戻す）
+  const y = scrollY, b = document.body;
+  b.style.display = 'none'; void b.offsetHeight; b.style.display = ''; void b.offsetHeight;
+  scrollTo(0, y);
+  const left = vpGap() ?? 0;
+  vpTried = left > 4 ? vpShape() : '';
+  plog(`画面の高さが縮んだままだった（${why}・${now}）→ ${left > 4 ? `測り直しても戻らないので、プレーヤーを${left}だけ下へ戻した` : '測り直して戻った'}`);
+  vpSet(left > 4 ? left : 0);
+}
+function vpSoon(why, ms = 400) { clearTimeout(vpT); vpT = setTimeout(() => vpCheck(why), ms); }
+document.addEventListener('focusin', () => { if (typing()) vpSet(0); }); // 打っているあいだは、キーボードの上にプレーヤーがあるのが正しい
+document.addEventListener('focusout', () => { vpSoon('キーボードなどを閉じた'); setTimeout(() => vpCheck('キーボードなどを閉じた'), 1200); });
+window.visualViewport?.addEventListener('resize', () => vpSoon('画面の大きさが変わった'));
+addEventListener('resize', () => vpSoon('画面の大きさが変わった'));
+addEventListener('pageshow', () => vpSoon('開き直した'));
+setInterval(() => { if (!document.hidden && !$('#player').hidden) vpCheck('見回り'); }, 2000); // 思わぬきっかけでも、2秒ほどで直す
+vpCheck('起動');
 
 // 同じ文章を同じ声で読んだ履歴があれば、その時の区切り方で読む（保存済みの音声を使い回すため）
 async function findDoc(text) {
