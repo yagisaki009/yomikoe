@@ -2218,6 +2218,7 @@ function unlock(el) {
   el.loop = false;
   el.src = silentUrl;
   el.play().catch(() => {});
+  if (el === audio) bridgeUnlock();
 }
 // 次の段落ができるのを待つ間は、音のない音をくり返し流しておく。
 // 何も鳴っていないと、画面を消して聞いているときにiPhoneがアプリを眠らせてしまい、段落の切れ目で再生が止まるため
@@ -2605,9 +2606,10 @@ function togglePlay() {
   if (!R.chunks.length) return;
   plog(`${R.gap || R.wantPlay ? '一時停止' : '再生'}を押した${visMark()}`);
   // 次の話へ移る間に止めたら、そこで止まる（次の話へは行かない）
-  if (R.gap) { cancelGap(); audio.pause(); return; }
+  if (R.gap) { cancelGap(); audio.pause(); bridgeStop(); return; }
   if (R.wantPlay) {
     R.wantPlay = false;
+    bridgeStop();
     audio.loop = false;
     audio.pause();
     savePos();
@@ -2646,6 +2648,7 @@ function skip(sec) {
 // 音を鳴らさない短い音（iPhoneで鳴らせるようにする音と、話と話の間）を流しているか
 const quiet = () => audio.currentSrc === silentUrl || audio.currentSrc === gapUrl || (!!waitUrl && audio.currentSrc === waitUrl);
 audio.addEventListener('ended', () => {
+  if (document.hidden && (R.wantPlay || R.gap)) bridgeStart('段落が終わった');
   if (audio.currentSrc === gapUrl) { goNext(); return; }
   if (quiet() || !R.chunks.length || audio.currentSrc !== R.urls.get(R.idx)) return;
   if (R.idx + 1 < R.chunks.length) { playIndex(R.idx + 1); return; }
@@ -2658,11 +2661,21 @@ audio.addEventListener('ended', () => {
   // 1話ごとに止まっていた（2026-11-24）
   const cont = beginGap();
   R.wantPlay = cont;
+  if (!cont) bridgeStop(); // 次の話へ行かないなら、つなぎ目の音も要らない
   renderPlay();
   renderProgress();
   storyEnded(cont);
 });
 audio.addEventListener('pause', () => {
+  // つなぎ目の音を流し始めた直後に声が止まった：同時に鳴らせない端末なので、この仕組みはもう使わない
+  if (bridgeOn && Date.now() - bridgeAt < 1500 && !audio.ended && !quiet() && R.wantPlay && !R.swapping && !R.hushing && !R.waiting && audio.currentSrc === R.urls.get(R.idx)) {
+    bridgeOff = true;
+    store.set('bridgeOff', true);
+    bridgeStop();
+    plog(`段落のつなぎ目の音のない音で声が止まったので、この仕組みを使うのをやめた（声は鳴らし直す）${visMark()}`);
+    audio.play().catch(() => {});
+    return;
+  }
   // 話と話の間を、ロック画面や電話で止められたら、次の話へは行かない
   if (audio.currentSrc === gapUrl) { if (!audio.ended && R.gap) { plog(`話の間で止められた${visMark()}`); cancelGap(); } return; }
   // 段落ができるのを待つ間の無音を、ロック画面や電話で止められたら、できても流さない
@@ -2679,8 +2692,46 @@ audio.addEventListener('pause', () => {
 // 「再生中」なのに音が5秒進まないときは、止まった状態にそろえる（2026-12-02）。iPhoneでBluetoothを外すと、
 // 止まった知らせが来ないまま、音だけ出なくなることがある（WebKitの不具合 213854）。画面は「再生中」のままなので、
 // 再生ボタンを押すと一時停止になってしまい、2回押さないと戻らなかった。勝手には鳴らし直さない（外したイヤホンの代わりに、急にスピーカーから鳴らないように）
+// 画面を消して聞いているとき、段落の切れ目で止まることがある（2026-12-03 夜の記録）。次の段落へ移った直後に
+// アプリごと眠らされ、画面を表に戻すまで続きが鳴らなかった。前の段落が終わって次が鳴り出すまでの一瞬、何も鳴っていないと、
+// iPhoneがアプリを眠らせるため。画面が裏のときは、段落の終わりが近づいたら別の要素で音のない音を流し始め、
+// 次の段落が鳴り出したら止める（つなぎ目で音を途切れさせない）
+const bridgeAudio = new Audio();
+bridgeAudio.loop = true;
+let bridgeUrl = null, bridgeOn = false, bridgeAt = 0, bridgeOff = store.get('bridgeOff', false);
+// タップの中で一度鳴らしておく（iPhoneは、タップで鳴らしたことのある要素でないと、あとから鳴らせない）
+function bridgeUnlock() {
+  if (bridgeOff || bridgeOn) return;
+  bridgeUrl ||= URL.createObjectURL(silentWav(10000));
+  if (bridgeAudio.src !== bridgeUrl) bridgeAudio.src = bridgeUrl;
+  bridgeAudio.play().then(() => { if (!bridgeOn) bridgeAudio.pause(); }, () => {});
+}
+function bridgeStart(why) {
+  if (bridgeOff || bridgeOn) return;
+  bridgeUrl ||= URL.createObjectURL(silentWav(10000));
+  if (bridgeAudio.src !== bridgeUrl) bridgeAudio.src = bridgeUrl;
+  bridgeOn = true;
+  bridgeAt = Date.now();
+  bridgeAudio.play().catch((e) => {
+    if (!bridgeOn) return;
+    bridgeOn = false;
+    if (e?.name !== 'AbortError') plog(`段落のつなぎ目の音のない音を流せなかった（${why}・${e?.name || e}）${visMark()}`);
+  });
+}
+function bridgeStop(why = '') {
+  if (!bridgeOn) return;
+  bridgeOn = false;
+  bridgeAudio.pause();
+  const s = (Date.now() - bridgeAt) / 1000;
+  if (s > 10) plog(`段落のつなぎ目の音のない音を${Math.round(s)}秒流して止めた${why ? `（${why}）` : ''}${visMark()}`);
+}
+// 次の段落（または話と話の間の音）が鳴り出したら止める
+audio.addEventListener('playing', () => bridgeStop());
 let stallT = -1, stallAt = 0;
 setInterval(() => {
+  // 聞くのをやめた・長く鳴り出さないときは、つなぎ目の音も止める（電池のため）
+  if (bridgeOn && (!R.wantPlay && !R.gap)) bridgeStop('聞くのをやめた');
+  else if (bridgeOn && Date.now() - bridgeAt > 120000) bridgeStop('2分たっても次が鳴り出さない');
   // 画面を消している・ほかのアプリにいるときは見張らない（2026-12-03 夜）。裏では音の位置の知らせが遅れることがあり、
   // 段落の終わりで「進まない」と思って止めてしまうおそれがあるため。段落の終わり（残り0.5秒より後）も見張らない
   const on = !document.hidden && R.wantPlay && !R.waiting && !R.swapping && !R.gap && !audio.paused && !audio.ended && !quiet() && !!audio.currentSrc && audio.currentSrc === R.urls.get(R.idx)
@@ -2706,6 +2757,8 @@ audio.addEventListener('timeupdate', () => {
   checkSleep(); // 裏で動いているときは時計が遅れることがあるので、鳴っているあいだはここでも確かめる
   beat();
   if (quiet()) return;
+  if (document.hidden && R.wantPlay && audio.duration && audio.currentSrc === R.urls.get(R.idx)
+    && (audio.duration - audio.currentTime) / (audio.playbackRate || 1) < 4) bridgeStart('段落の終わりが近い');
   renderProgress();
   if (Date.now() - R.savedAt > 5000) savePos();
 });
