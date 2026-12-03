@@ -2681,7 +2681,10 @@ audio.addEventListener('pause', () => {
 // 再生ボタンを押すと一時停止になってしまい、2回押さないと戻らなかった。勝手には鳴らし直さない（外したイヤホンの代わりに、急にスピーカーから鳴らないように）
 let stallT = -1, stallAt = 0;
 setInterval(() => {
-  const on = R.wantPlay && !R.waiting && !R.swapping && !R.gap && !audio.paused && !quiet() && !!audio.currentSrc && audio.currentSrc === R.urls.get(R.idx);
+  // 画面を消している・ほかのアプリにいるときは見張らない（2026-12-03 夜）。裏では音の位置の知らせが遅れることがあり、
+  // 段落の終わりで「進まない」と思って止めてしまうおそれがあるため。段落の終わり（残り0.5秒より後）も見張らない
+  const on = !document.hidden && R.wantPlay && !R.waiting && !R.swapping && !R.gap && !audio.paused && !audio.ended && !quiet() && !!audio.currentSrc && audio.currentSrc === R.urls.get(R.idx)
+    && !(audio.duration && audio.currentTime >= audio.duration - 0.5);
   if (!on || audio.currentTime !== stallT) { stallT = on ? audio.currentTime : -1; stallAt = Date.now(); return; }
   if (Date.now() - stallAt < 5000) return;
   plog(`段落${R.idx + 1} 再生中なのに${audio.currentTime.toFixed(1)}秒から進まないので、止まった状態にした（読み込み ${audio.readyState}・通信 ${audio.networkState}）${visMark()}`);
@@ -2925,30 +2928,26 @@ const typing = () => {
   if (!a || !a.getClientRects().length) return false; // 隠れた入力欄はキーボードを出さない
   return a.isContentEditable || a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(range|checkbox|radio|button|submit|reset|file|color)$/.test(a.type));
 };
-const vpFull = {}; // 画面の幅ごとに、いちばん高かったときの高さ（ホーム画面のアプリでは、これが本来の高さ）
+// 基準は「いちばん高かったとき」ではなく「最後に正常だったときの高さ」（2026-12-03 夜）。いちばん高い値で比べると、
+// iPhoneがふだんから上の時計の分（59）ほど高さを変えることがあり、プレーヤーが下がりすぎて切れていた。
+// キーボードほど大きく縮んだまま（100以上）のときだけ直す
+const VP_MIN = 100;
+const vpBase = {}; // 画面の幅ごとに、最後に正常だったときの高さ
 let vpLost = 0, vpTried = '', vpT = 0;
 function vpSet(px) {
   if (px === vpLost) return;
   vpLost = px;
   document.documentElement.style.setProperty('--vp-lost', `${px}px`);
 }
-function vpGap() {
-  const vv = window.visualViewport;
-  if (vv && Math.abs(vv.scale - 1) > 0.01) return null; // 指で拡大しているときは触らない
-  const w = innerWidth, h = innerHeight;
-  let gap = Math.max(0, Math.round(vv?.offsetTop || 0)); // 見えている所が下へずれたまま
-  if (standalone()) {
-    if (h > (vpFull[w] || 0)) vpFull[w] = h;
-    gap += vpFull[w] - h; // 高さが縮んだまま
-  }
-  return gap;
-}
-const vpShape = () => { const vv = window.visualViewport; return `高さ${innerHeight}・見えている所${Math.round(vv?.height || 0)}・ずれ${Math.round(vv?.offsetTop || 0)}・本来${vpFull[innerWidth] || '?'}`; };
+const vpShape = () => { const vv = window.visualViewport; return `高さ${innerHeight}・見えている所${Math.round(vv?.height || 0)}・ずれ${Math.round(vv?.offsetTop || 0)}・本来${vpBase[innerWidth] || '?'}`; };
 function vpCheck(why) {
-  if (typing()) return; // キーボードが出ているあいだは、縮んでいて正しい
-  const gap = vpGap();
-  if (gap === null) return;
-  if (gap <= 4) {
+  if (document.hidden || !standalone() || typing()) return; // 裏にいるとき・キーボードが出ているあいだは触らない
+  const vv = window.visualViewport;
+  if (vv && Math.abs(vv.scale - 1) > 0.01) return; // 指で拡大しているときは触らない
+  const w = innerWidth;
+  const gap = vpBase[w] ? vpBase[w] - innerHeight : 0;
+  if (gap < VP_MIN) {
+    vpBase[w] = innerHeight; // 正常なので、いまの高さを基準にする
     if (vpLost) plog('画面の高さが元に戻ったので、プレーヤーの位置も元に戻した');
     vpTried = '';
     return vpSet(0);
@@ -2959,10 +2958,11 @@ function vpCheck(why) {
   const y = scrollY, b = document.body;
   b.style.display = 'none'; void b.offsetHeight; b.style.display = ''; void b.offsetHeight;
   scrollTo(0, y);
-  const left = vpGap() ?? 0;
-  vpTried = left > 4 ? vpShape() : '';
-  plog(`画面の高さが縮んだままだった（${why}・${now}）→ ${left > 4 ? `測り直しても戻らないので、プレーヤーを${left}だけ下へ戻した` : '測り直して戻った'}`);
-  vpSet(left > 4 ? left : 0);
+  const left = vpBase[w] - innerHeight;
+  vpTried = left >= VP_MIN ? vpShape() : '';
+  plog(`画面の高さが縮んだままだった（${why}・${now}）→ ${left >= VP_MIN ? `測り直しても戻らないので、プレーヤーを${left}だけ下へ戻した` : '測り直して戻った'}`);
+  if (left < VP_MIN) { vpBase[w] = innerHeight; vpTried = ''; }
+  vpSet(left >= VP_MIN ? left : 0);
 }
 function vpSoon(why, ms = 400) { clearTimeout(vpT); vpT = setTimeout(() => vpCheck(why), ms); }
 document.addEventListener('focusin', () => { if (typing()) vpSet(0); }); // 打っているあいだは、キーボードの上にプレーヤーがあるのが正しい
