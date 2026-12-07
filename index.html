@@ -728,7 +728,10 @@ const GEMINI_MODELS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts'];
 const MODEL_NAME = { 'gemini-3.8-flash-tts': '3.8 Flash', 'gemini-3.8-flash-lite-tts': '3.8 Flash Lite' };
 const ENGINE_NAME = { gemini: 'Gemini', xai: 'xAI', vv: 'VOICEVOX' };
 // VOICEVOX（2026-11-26）：Macの中で作る無料の声。聞きくらべで選んでもらった2人（番号はVOICEVOXの声の番号）
-const VV_VOICES = { 14: '冥鳴ひまり', 31: 'No.7（読み聞かせ）' };
+// 番号は VOICEVOX の声の番号。Macの受け付け係（Mac作り場/server.py の VV_SPEAKERS）にも同じ番号を入れる（2026-12-07 5人追加）
+const VV_VOICES = { 14: '冥鳴ひまり', 31: 'No.7（読み聞かせ）', 9: '波音リツ', 118: '夜語トバリ', 122: '暁記ミタマ', 126: '里石ユカ', 94: '中部つるぎ' };
+// 選ぶ欄の並び（数字の名前は小さい順に並び替わってしまうので、並びは別に持つ）
+const VV_ORDER = ['14', '31', '9', '118', '122', '126', '94'];
 // Geminiを全部使い切ったときの代わり：Microsoft（Azure）の声。無料のプラン（F0）なら月50万字まで無料で、超えると止まるだけ
 // （HDの声は、無料のプランでは作れなかったので入れていない）
 const MS_VOICES = { 'ja-JP-NanamiNeural': ['f', 'ナナミ'], 'ja-JP-AoiNeural': ['f', 'アオイ'], 'ja-JP-MayuNeural': ['f', 'マユ'], 'ja-JP-ShioriNeural': ['f', 'シオリ'], 'ja-JP-KeitaNeural': ['m', 'ケイタ'], 'ja-JP-DaichiNeural': ['m', 'ダイチ'], 'ja-JP-NaokiNeural': ['m', 'ナオキ'], 'ja-JP-MasaruMultilingualNeural': ['m', 'マサル'] };
@@ -3264,7 +3267,7 @@ function renderXaiState() { $('#xaiState').textContent = settings.apiKey ? 'xAI�
 function fillVvSub() {
   const sel = $('#vvSubVoice');
   sel.textContent = '';
-  for (const [id, name] of Object.entries(VV_VOICES)) sel.add(new Option(name, id));
+  for (const id of VV_ORDER) sel.add(new Option(VV_VOICES[id], id));
   sel.value = settings.vvVoice;
 }
 $('#vvFallback').addEventListener('change', (e) => { settings.vvFallback = e.target.checked; saveSettings(); $('#vvBox').hidden = !e.target.checked; if (e.target.checked) clearSubOut('vv'); renderUsage(); });
@@ -3370,7 +3373,7 @@ function fillVoices() {
       sel.append(group);
     }
   } else if (settings.engine === 'vv') {
-    for (const [id, name] of Object.entries(VV_VOICES)) sel.add(new Option(name, id));
+    for (const id of VV_ORDER) sel.add(new Option(VV_VOICES[id], id));
   } else {
     for (const v of store.get('voices', VOICES.map((id) => ({ id, name: capitalize(id) })))) sel.add(new Option(v.name, v.id));
   }
