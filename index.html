@@ -633,7 +633,7 @@ input, select, textarea {
       <h3>台本の読み方</h3>
       <label class="check"><input id="scriptOnly" type="checkbox">題名と本文だけを読む</label>
       <label class="check"><input id="readAfterword" type="checkbox">あとがきは読む</label>
-      <p class="hint">「💴📙の題名」と「───」の区切り線がある台本では、■5行要約・■あとがき・■オマージュ・■概要欄用タイトル（【短】【長】）・アルバムの説明などを飛ばして、題名と本文だけを読みます。区切り線のない普通の文章は、すべて読みます。</p>
+      <p class="hint">「💴📙の題名」と「───」の区切り線がある台本では、■5行要約・■あとがき・■オマージュ・■概要欄用タイトル（【短】【長】）・アルバムの説明などを飛ばして、題名と本文だけを読みます。区切り線の形がちがう台本でも、【要約】や■要約などの見出しを見つけて飛ばします。普通の文章は、すべて読みます。</p>
     </section>
 
     <section class="group">
@@ -1993,7 +1993,8 @@ const titleLine = (x) => (x.show === x.say || /[｜|《》\n]/.test(x.show) ? x.
 const upTitle = (old, fresh) => (old && fresh && old !== fresh && cleanTitle(fresh) === old ? fresh : old || fresh);
 
 // 話ごとの題名も返す。line は読む部分だけにした文章の中の行、rawLine は元の文章の中の行（どちらも題名の最初の行）
-function parseScript(raw, { afterword = false } = {}) {
+function parseScript(raw, { afterword = false, v = 1 } = {}) {
+  if (v === 2) return parseScript2(raw, { afterword });
   const lines = raw.replace(/\r\n?/g, '\n').split('\n');
   const rules = [];
   lines.forEach((l, i) => { if (RULE_LINE.test(l)) rules.push(i); });
@@ -2071,12 +2072,118 @@ function storyRawEnd(lines, s, e, nextTitle) {
   if (p > s && rule(p) && t.length <= 80 && (BANNER_LINE.test(t) || (nextTitle && t.includes(nextTitle)))) { e = p; trim(); }
   return e;
 }
+// ---- 読み方その2（2026-12-14）：上の決まりで取り出せない書き方の台本のため。1行ずつ見て、要約などの見出しのまとまりだけを飛ばす ----
+// 区切り線の下に題名をもう一度書く形（12月の台本）・「---」や「——」の区切り・区切り線のない台本・【5行要約】などの見出しに使う
+const ANY_RULE = /^[─━═―—–\-=＝_＿]{2,}$/;
+const HEAD_MARK = /^(?:#{1,6}\s*|\*\*|[📋📝👦👩🪨]\uFE0F?\s*|[■□◆◇●▼▽▶【〔［\[（(〈＜<―—─]+\s*)+/u;
+const HEAD_PRE = '(?:現在の|作品の?|動画の|採用判断用の?|短い|長い|[0-9０-９一二三四五六七八九十]+\\s*行(?:の)?)?\\s*';
+const SKIP_BLOCK = new RegExp(`^${HEAD_PRE}(?:要約|(?:概要)?サマリー|あらすじ|梗概|本文の?文?字数|総?文字数|字数|登場人物|収録|目次|ジャンル|スケール|哲学タグ|技法タグ|タグ|元タイトル|タイトル|題名)`);
+const SKIP_REST = new RegExp(`^${HEAD_PRE}(?:あとがき|後書き|オマージュ|概要欄|作者解説|朗読後の|哲学タグ解説|ネタバレなし)`);
+const COUNT_LINE = /^[（(【〔]?\s*(?:現在の)?(?:本文|総?文字数|字数)[^。]{0,16}?[0-9０-９][0-9０-９,，.]*\s*文?字/;
+const INFO_LINE = /^[（(]?\s*(?:元タイトル|短い題名|語り手|原作|作者|出典|作成|朗読目安|本文ここまで|ジャンル|テーマ|スケール|文字数)\s*[：:＝=）)]/;
+const BODY_HEAD = /^(?:[【〔■\[]\s*本文\s*[】〕\]]?$|(?:第\s*[0-9０-９一二三四五六七八九十百]+\s*章|プロローグ|序章)(?:[\s　：:、—―─（(].*)?$)/;
+const ITEM_LINE = /^(?:[0-9０-９]+\s*[.．、:：)）\s　]|[①-⑳]|[・●•*＊\-]\s*\S)/;
+const SCRIPT_SIGN = /^\s*(?:📙|💴|[👦👩🪨🐸👧👨🧑]️?\s*$)|朗読(?:目安|尺|向き|の目安|\s*約)|[（(]\s*本文[^）)\n]*字|[5５五]行要約|要約[（(][5５五]行|採用判断用|^\W{0,6}(?:要約|[^\n]{0,4}サマリー)(?:[（(・][^\n]{0,20})?\W{0,4}$|^\W{0,4}元タイトル[：:]|文字数[：:]\s*約?[0-9０-９]/mu;
+// 見出しの種類：'block'＝そのまとまりだけ飛ばす、'rest'＝話の終わりまで飛ばす、''＝見出しではない
+function skipKind(t) {
+  const m = HEAD_MARK.exec(t);
+  if (!m) return /^(?:要約|あらすじ|サマリー|[5５五]行(?:要約|サマリー))\s*(?:[（(][^）)]{0,20}[）)])?\s*[：:]?$/.test(t) ? 'block' : '';
+  const s = t.slice(m[0].length);
+  if (/^[（(〈＜<]/.test(m[0]) && (t.length > 40 || !/[）)〉＞>]$/.test(t))) return '';
+  if (/^[―—─]/.test(m[0]) && !/[―—─]/.test(s)) return '';
+  if (SKIP_REST.test(s)) return 'rest';
+  return SKIP_BLOCK.test(s) ? 'block' : '';
+}
+// どちらの決まりで読むか：上の決まりで、うまく取り出せていればそのまま（保存してある音声を使えるように）。
+// 取り出せずに全部読むことになる・要約が残る・本文のほとんどが落ちるときだけ、その2で読む（v: 2 の印を付ける）
+function pickFilter(raw, afterword) {
+  const a = parseScript(raw, { afterword }).readable, b = parseScript2(raw, { afterword }).readable;
+  const old = a === raw ? null : { afterword };
+  if (b === raw || b === a || (!old && b.length < raw.length / 4)) return old;
+  const leak = a.split('\n').some((l) => { const t = l.trim(); return COUNT_LINE.test(t) || skipKind(t) === 'rest' || (skipKind(t) === 'block' && /要約|サマリー|あらすじ/.test(t)); });
+  return !old || leak || b.length > a.length * 2.5 ? { afterword, v: 2 } : old;
+}
+function parseScript2(raw, { afterword = false } = {}) {
+  const none = { readable: raw, stories: [] };
+  if (!SCRIPT_SIGN.test(raw)) return none;
+  const lines = raw.replace(/\r\n?/g, '\n').split('\n'), T = lines.map((l) => l.trim());
+  const marked = T.some(isTitleLine);
+  const nextLine = (i) => { while (i < T.length && !T[i]) i++; return i; };
+  const isRule = (t) => RULE_LINE.test(t) || ANY_RULE.test(t) || DECOR_LINE.test(t);
+  const items = []; // 話ごとの { titles, body, after, start }
+  let cur = { titles: [], body: [], after: [], start: 0 }, skipped = 0;
+  items.push(cur);
+  const hasBody = () => cur.body.some((l) => SPEAKABLE.test(l));
+  for (let i = 0; i < lines.length;) {
+    const t = T[i];
+    if (isTitleLine(t)) {
+      if (hasBody() || !marked) { cur = { titles: [], body: [], after: [], start: i }; items.push(cur); }
+      else if (!cur.titles.length) { cur.start = i; cur.body = []; }
+      const say = cleanTitle(t);
+      // 区切り線の下に同じ題名をもう一度書いてある台本では、題名は1回だけ読む
+      if (SPEAKABLE.test(say) && !cur.titles.some((x) => x.say === say)) cur.titles.push({ say, show: showTitle(t) });
+      i++; continue;
+    }
+    const kind = t ? skipKind(t) : '';
+    if (kind === 'rest' && hasBody()) {
+      const isAfter = afterword && /あとがき|後書き/.test(t.slice(0, 12));
+      i++; skipped++;
+      let on = isAfter;
+      while (i < lines.length && !isTitleLine(T[i]) && !/^[【〔■\[]\s*本文\s*[】〕\]]?$/.test(T[i])) {
+        if (isRule(T[i])) { on = false; const n = nextLine(i + 1); if (!marked && n < T.length && !skipKind(T[n]) && !isRule(T[n])) break; }
+        else if (skipKind(T[i]) || NOTE_HEAD.test(T[i]) || COUNT_LINE.test(T[i])) on = afterword && /^\W*(?:あとがき|後書き)/.test(T[i].replace(HEAD_MARK, ''));
+        else if (on) cur.after.push(lines[i]);
+        i++;
+      }
+      continue;
+    }
+    if (kind) {
+      let seen = /[：:】〕）)]\s*\S/.test(t.replace(/[（(][^）)]*[）)]/g, ''));
+      i++; skipped++;
+      const from = i;
+      while (i < lines.length) {
+        if (!T[i]) {
+          const n = nextLine(i);
+          if (seen && !(n < T.length && ITEM_LINE.test(T[n]))) break;
+          i = n; continue;
+        }
+        if (isRule(T[i]) || isTitleLine(T[i]) || BODY_HEAD.test(T[i]) || skipKind(T[i])) break;
+        seen = true; i++;
+      }
+      // 要約のすぐ下に、空行なしで本文が続いている台本：長すぎるときは、5行だけ飛ばす（本文を落とさない）
+      if (T.slice(from, i).join('').length > 1500) { i = from; for (let n = 0; n < 5 && i < lines.length; i++) if (T[i]) n++; }
+      continue;
+    }
+    if (COUNT_LINE.test(t) || (cur.body.join('').length < 100 && INFO_LINE.test(t)) || (t.length < 80 && /^[\s■＝=─━―—\-（(【〔]*(?:以上、?)?本文(?:は)?ここまで/.test(t)) || /^[（(]\s*元タイトル/.test(t) || /^[【〔■\[]\s*本文\s*[】〕\]]?$/.test(t)) { skipped++; i++; continue; }
+    if (!hasBody() && (isRule(t) || !SPEAKABLE.test(t) || cur.titles.some((x) => x.say === cleanTitle(t)))) { i++; continue; }
+    cur.body.push(lines[i]); i++;
+  }
+  if (!skipped) return none;
+  // いちばん上の題名より前（台本の名前・目次など）は読まない。長いときは本文かもしれないので残す
+  if (marked && items.length > 1 && !items[0].titles.length && items[0].body.join('').length <= 600) items.shift();
+  const out = [], stories = [], kept = items.filter((x) => x.body.some((l) => SPEAKABLE.test(l)));
+  kept.forEach((x, k) => {
+    while (x.body.length && (!x.body[x.body.length - 1].trim() || isRule(x.body[x.body.length - 1].trim()))) x.body.pop();
+    if (out.length) out.push('', '◇', '');
+    if (x.titles.length) {
+      const next = items[items.indexOf(x) + 1];
+      stories.push({ title: x.titles[0].show, sub: x.titles.slice(1).map((y) => y.show).join(' '), line: out.length, rawLine: x.start, rawEnd: storyRawEnd(lines, x.start, next ? next.start : lines.length, next?.titles[0]?.say) });
+      out.push(...x.titles.map(titleLine), '');
+    }
+    out.push(...x.body);
+    if (x.after.some((l) => SPEAKABLE.test(l))) out.push('', 'あとがき', ...x.after);
+  });
+  return out.length ? { readable: out.join('\n'), stories } : none;
+}
 const extractReadable = (raw, opts) => parseScript(raw, opts).readable;
 // 今の設定で、この文章のどこを読むか。普通の文章（台本でない）なら null
 function readFilterFor(text) {
-  if (!settings.scriptOnly) return null;
+  return settings.scriptOnly ? pickFilter(text, settings.readAfterword) : null;
+}
+// 2026-12-14 より前の版での読み方（前に途中まで聞いた話の「続きから」を、そのときの区切りのまま開くため）
+function oldFilterFor(text) {
   const filter = { afterword: settings.readAfterword };
-  return extractReadable(text, filter) === text ? null : filter;
+  return !settings.scriptOnly || extractReadable(text, filter) === text ? null : filter;
 }
 const readableOf = (text, filter) => (filter ? extractReadable(text, filter) : text);
 // 履歴の見分け方。台本の読み方を指定しないとき（普通の文章）は、以前の版と同じ見分け方になる
@@ -3030,12 +3137,12 @@ setInterval(() => { if (!document.hidden && !$('#player').hidden) vpCheck('見�
 vpCheck('起動');
 
 // 同じ文章を同じ声で読んだ履歴があれば、その時の区切り方で読む（保存済みの音声を使い回すため）
-async function findDoc(text) {
+async function findDoc(text, filter = readFilterFor(text)) {
   const { engine, voice, style } = curProfile();
   for (const chunk of new Set([chunkVersion(engine), 5, 4, 3, 2, 1])) {
     const profile = chunk === 1 ? { engine, voice, style } : { engine, voice, style, chunk };
     for (const p of chunk === 1 ? [profile, { ...profile, chunk: 1 }] : [profile]) {
-      const doc = await docGet(docIdOf(text, p, settings.dict, readFilterFor(text)));
+      const doc = await docGet(docIdOf(text, p, settings.dict, filter));
       if (doc) return doc;
     }
   }
@@ -3059,7 +3166,7 @@ $('#resumeBtn').addEventListener('click', async () => {
   hideNotice();
   unlock(audio);
   const text = textEl.value;
-  startReading(text, pos ? pos.i : 0, pos ? pos.t : 0, await findDoc(text));
+  startReading(text, pos ? pos.i : 0, pos ? pos.t : 0, await findDoc(text) || await findDoc(text, oldFilterFor(text)));
 });
 $('#editBtn').addEventListener('click', () => showView('edit'));
 
