@@ -307,6 +307,9 @@ input, select, textarea {
 .meter { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .meter > div, .meter > span { display: block; height: 100%; width: 0; background: var(--accent); }
 .meter.over > div { background: var(--err); }
+.gem-quota { display: flex; flex-direction: column; gap: 12px; }
+.gem-quota .usage { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; margin-bottom: 6px; }
+.gem-quota .meter { height: 8px; border-radius: 4px; }
 .hint { margin: 0; font-size: 13px; line-height: 1.65; color: var(--muted); }
 .check { display: flex; align-items: center; gap: 10px; font-size: 15px; }
 .check input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
@@ -515,6 +518,12 @@ input, select, textarea {
       <h3>VOICEVOX</h3>
       <p id="vvState" class="usage" hidden></p>
       <p class="hint">いつも電源の入っているMacの中で、VOICEVOXが声を作ります。料金も、1日の回数の上限もありません。下の「Macで作る」に合言葉が入っていれば使えます（このiPhoneで聞き始めた話も、Macが作って送ります）。「順番待ちに入れる」で入れた話は、「Macで作る」をオンにしておくと、よみこえを閉じてもMacが作っておきます。60分の話なら、Macが10〜15分ほどで作ります。聞くだけなら表記はいりませんが、動画などで使うときは「VOICEVOX:冥鳴ひまり」のように名前を書きます。</p>
+    </section>
+
+    <section class="group" data-engine="gemini">
+      <h3>今日の残り（目安）</h3>
+      <div id="gemQuota" class="gem-quota"></div>
+      <p id="gemQuotaNote" class="hint"></p>
     </section>
 
     <section class="group" data-engine="gemini">
@@ -825,32 +834,100 @@ function usage() {
 function addUsage(engine, n) { const u = usage(); u[engine] = Math.max(0, u[engine] + n); store.set('usage', u); renderUsage(); }
 const costYen = (u) => u.xai * settings.price / 1e6 * settings.fx;
 const geminiDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date());
-function geminiToday() { const d = store.get('geminiDay', null); return d && d.day === geminiDay() ? d : { day: geminiDay(), n: 0 }; }
+const keyTag = () => hash(settings.geminiKey).slice(0, 8);
+function geminiToday() {
+  const d = store.get('geminiDay', null), day = geminiDay();
+  return d && d.day === day && (!d.key || d.key === keyTag()) ? d : { day, key: keyTag(), n: 0, by: {} };
+}
+// 前の版で数えた分（モデルの区別がない）は、すべていつものモデルの分
+const geminiBy = (d = geminiToday()) => d.by || { [GEMINI_MODELS[0]]: d.n };
 function countGeminiRequest(model) {
   const d = geminiToday();
-  d.by ||= { [GEMINI_MODELS[0]]: d.n }; // 前の版で数えた分は、すべていつものモデルの分
+  d.by = geminiBy(d);
+  d.key = keyTag();
   d.n++;
   d.by[model] = (d.by[model] || 0) + 1;
   store.set('geminiDay', d);
+  geminiChanged();
 }
 // 今日使い切ったモデル。キーを変えると別のプロジェクトの枠になるので、キーごとに覚える
-const keyTag = () => hash(settings.geminiKey).slice(0, 8);
-function modelsOut() { const o = store.get('geminiOut', null); return o && o.day === geminiDay() && o.key === keyTag() ? o.models : []; }
-function markOut(model) { const m = modelsOut(); if (!m.includes(model)) store.set('geminiOut', { day: geminiDay(), key: keyTag(), models: [...m, model] }); }
-const geminiModel = () => (settings.geminiFallback ? GEMINI_MODELS : GEMINI_MODELS.slice(0, 1)).find((m) => !modelsOut().includes(m));
-// 上限に達したときの回数を覚えておき、次から目安として見せる
-function noteQuotaHit(model) {
-  markOut(model);
-  const d = geminiToday();
-  if (model === GEMINI_MODELS[0]) store.set('quotaHit', { day: d.day, n: d.by?.[model] ?? d.n });
+function myModelsOut() { const o = store.get('geminiOut', null); return o && o.day === geminiDay() && o.key === keyTag() ? o.models : []; }
+const modelsOut = () => [...new Set([...myModelsOut(), ...geminiOthers().out])];
+function markOut(model) {
+  const m = myModelsOut();
+  if (!m.includes(model)) store.set('geminiOut', { day: geminiDay(), key: keyTag(), models: [...m, model] });
+  geminiChanged();
 }
+const geminiModel = () => (settings.geminiFallback ? GEMINI_MODELS : GEMINI_MODELS.slice(0, 1)).find((m) => !modelsOut().includes(m));
+
+// 残りの目安（2026-12-17）。Googleは「あと何回」を教えてくれないので、こちらで数えて、1日の上限から引く。
+// 無料枠は、iPhoneとMac（Macで作る）が同じキーで分け合うので、Macの受け付け係で回数を持ち寄って足す。
+// 上限の数は、使い切ったときのGoogleの返事（limit: 10 requests per day）から読み取る。まだ分からないうちは10回とみなす
+const GEMINI_RPD = 10;
+const geminiLimit = (model) => store.get('geminiLimit', {})[model]?.n ?? GEMINI_RPD;
+function noteLimit(model, raw) {
+  const m = /limit:?\s*(\d{1,6})\s*requests?\s*(?:per|\/)\s*day/i.exec(raw) || /RequestsPerDay[^"]*"[\s\S]{0,400}?"quotaValue":\s*"(\d{1,6})"/i.exec(raw);
+  if (m) store.set('geminiLimit', { ...store.get('geminiLimit', {}), [model]: { n: Number(m[1]), at: Date.now() } });
+}
+function noteQuotaHit(model, raw) { noteLimit(model, raw); markOut(model); }
+// ほかの端末（iPhoneから見ればMac、Macから見ればiPhone）が、今日このキーで使った分
+function geminiOthers() {
+  const o = store.get('geminiOthers', null);
+  return o && o.day === geminiDay() && o.key === keyTag() ? o : { by: {}, out: [], at: 0 };
+}
+function geminiQuota() {
+  const mine = geminiBy(), others = geminiOthers().by, out = modelsOut();
+  const rows = (settings.geminiFallback ? GEMINI_MODELS : GEMINI_MODELS.slice(0, 1)).map((m) => {
+    const limit = geminiLimit(m), gone = out.includes(m), n = (mine[m] || 0) + (others[m] || 0);
+    // 使い切ったとGoogleが言ったら、数えた回数が少なくても（ほかの道具で使った等）、上限まで使ったとみなす
+    return { m, limit, gone, used: gone ? Math.max(n, limit) : n, left: gone ? 0 : Math.max(0, limit - n) };
+  });
+  return { rows, used: rows.reduce((a, r) => a + r.used, 0), left: rows.reduce((a, r) => a + r.left, 0) };
+}
+// 0に戻る時刻（太平洋時間の0時。日本では夏は16時、冬は17時）
+const geminiBack = () => {
+  const now = new Date(), there = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', hourCycle: 'h23' }).format(now));
+  return `${(now.getHours() - there + 48) % 24}時ごろ`;
+};
 function geminiDayLine() {
-  const today = geminiToday(), hit = store.get('quotaHit', null), model = geminiModel();
-  const sub = !model && nextSub();
-  if (sub) return `今日のGeminiの無料枠は使い切ったので、${SUBS[sub].name}の声で読みます（${subUse(sub)}）。Geminiは毎日16〜17時ごろに戻ります`;
-  if (!model) return `今日の無料枠は使い切りました（この端末で${today.n}回）。毎日16〜17時ごろに戻ります`;
-  if (model !== GEMINI_MODELS[0]) return `${MODEL_NAME[GEMINI_MODELS[0]]}の無料枠を使い切ったので、${MODEL_NAME[model]}で読んでいます（今日この端末で${today.n}回）。毎日16〜17時ごろに戻ります`;
-  return `今日この端末で使った回数 ${today.n}回${hit ? `（前回は${hit.n}回で上限に達しました）` : ''} ・ 毎日16〜17時ごろに0に戻ります`;
+  const { rows, used, left } = geminiQuota(), model = geminiModel(), sub = !model && nextSub();
+  if (sub) return `今日のGeminiの無料枠は使い切ったので（${used}回）、${SUBS[sub].name}の声で読みます（${subUse(sub)}）。Geminiは${geminiBack()}に戻ります`;
+  if (!model) return `今日のGeminiの無料枠は使い切りました（${used}回）。${geminiBack()}に戻ります`;
+  const each = rows.length > 1 ? `（${rows.map((r) => `${MODEL_NAME[r.m]} ${r.gone ? '使い切り' : `${r.left}回`}`).join('・')}）` : '';
+  return `Geminiの無料枠（目安）：今日<b>${used}</b>回使って、残り 約<b>${left}</b>回${each}。${geminiBack()}に戻ります`;
+}
+function renderGemini() {
+  const { rows } = geminiQuota();
+  $('#gemQuota').innerHTML = rows.map((r) => `<div><p class="usage"><span>${MODEL_NAME[r.m]}</span><span>${r.used} / ${r.limit}回 ・ <b>${r.gone ? '使い切り' : `残り 約${r.left}回`}</b></span></p>
+    <div class="meter${r.left ? '' : ' over'}"><div style="width:${r.limit ? Math.min(100, r.used / r.limit * 100) : 100}%"></div></div></div>`).join('');
+  const mac = !macParts() ? 'この端末で作った回数を数えた' : geminiOthers().at ? 'iPhoneとMacで作った回数を足した' : 'この端末で作った回数を数えた（Macで作った分は、つながったときに足します）';
+  $('#gemQuotaNote').textContent = `${mac}目安です。1回で、2,000字ほどまで作れます。${geminiBack()}に0に戻ります。ほかの道具で同じキーを使った分は、数えられません。`;
+}
+let gemTimer = 0, gemSyncAt = 0;
+function geminiChanged() {
+  renderUsage();
+  scheduleEstimate();
+  clearTimeout(gemTimer);
+  gemTimer = setTimeout(syncGemini, 800);
+}
+// Macの受け付け係に、この端末の今日の回数を伝えて、ほかの端末の分を受け取る（つながらなければ、この端末の分だけで出す）
+async function syncGemini() {
+  if (!settings.geminiKey || !macParts()) return;
+  gemSyncAt = Date.now();
+  let dev = store.get('devId', '');
+  if (!dev) store.set('devId', dev = hash(`${Date.now()}|${Math.random()}`));
+  const day = geminiDay(), key = keyTag();
+  try {
+    const res = await macFetch('/api/gemini', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dev, day, key, by: geminiBy(), out: myModelsOut(), limit: store.get('geminiLimit', {}) }) }, 15000);
+    if (!res.ok) return;
+    const r = await res.json();
+    store.set('geminiOthers', { day, key, by: r.by || {}, out: r.out || [], at: Date.now() });
+    const mine = store.get('geminiLimit', {});
+    for (const [m, l] of Object.entries(r.limit || {})) if (!(mine[m]?.at >= l.at)) mine[m] = l;
+    store.set('geminiLimit', mine);
+    renderUsage();
+    scheduleEstimate();
+  } catch { /* つながらないときは、次の機会に */ }
 }
 function extraYen(n, engine = settings.engine) { const u = usage(), before = costYen(u); u[engine] += n; return costYen(u) - before; }
 const fmtNum = (n) => Math.round(n).toLocaleString('ja-JP');
@@ -1853,9 +1930,12 @@ async function makeSpeech(text, signal, p, key) {
       const model = engine === 'gemini' ? geminiModel() : '';
       if (engine === 'gemini' && !model) throw quotaError();
       let res;
+      const sentAt = Date.now();
       try {
         res = await (engine === 'gemini' ? requestGemini(text, voice, p.style, model, signal) : requestXai(text, voice, signal));
       } catch (e) {
+        // 途中でやめた・通信が切れたときも、Googleに届いていれば1回と数えられるので、しばらく待ったあとなら数えておく
+        if (engine === 'gemini' && Date.now() - sentAt > 3000) countGeminiRequest(model);
         if (signal?.aborted) throw e;
         if (attempt < (engine === 'xai' ? 4 : 3)) { await sleep(1000 * 2 ** attempt); continue; }
         throw new TtsError('net', '通信できませんでした。インターネットにつながっているか確かめてください。');
@@ -1863,10 +1943,10 @@ async function makeSpeech(text, signal, p, key) {
       if (res.ok) {
         let buf;
         if (engine === 'gemini') {
+          countGeminiRequest(model);
           const b64 = findAudio(await res.json());
           if (!b64) throw new TtsError('bad', 'Geminiから音声が返ってきませんでした。');
           buf = base64ToBuffer(b64);
-          countGeminiRequest(model);
           // 1回で作れる音声は約10分（655秒）まで。それに近い長さなら途中で切れたとみなし、半分ずつ作ってつなぐ
           if (wavSeconds(buf) >= 630) buf = (await synthHalves(text, signal, p)) || buf;
         } else {
@@ -1879,7 +1959,7 @@ async function makeSpeech(text, signal, p, key) {
       const raw = await res.text().catch(() => '');
       const detail = errorDetail(raw);
       if (res.status === 429 && engine === 'gemini' && /per[ _]?day/i.test(raw)) {
-        noteQuotaHit(model);
+        noteQuotaHit(model, raw);
         const nextModel = geminiModel();
         if (!nextModel) throw quotaError();
         tellFallback(nextModel);
@@ -2273,7 +2353,7 @@ async function renderEstimate() {
   const u = usage();
   if (settings.engine === 'el' && !elSub && !elAsked) { elAsked = true; loadElCredits().then(scheduleEstimate); }
   const used = settings.engine === 'gemini' ? geminiDayLine() : settings.engine === 'vv' ? 'VOICEVOXはMacの中で作るので、何話でも無料です' : settings.engine === 'el' ? `ElevenLabs 今月この端末で${fmtNum(u.el)}字${elSub?.limit ? ` ・ ${elCreditsText()}` : ''}` : `今月 ${fmtYen(costYen(u))} / ${fmtNum(settings.budget)}円`;
-  if (!total) { $('#estimate').textContent = `文章を入れると、読み上げ時間と料金の目安が出ます。${used}`; return; }
+  if (!total) { $('#estimate').innerHTML = `文章を入れると、読み上げ時間と料金の目安が出ます。${used}`; return; }
   const keys = await cacheKeys();
   const fresh = chunks.reduce((a, c) => a + (keys.has(keyFor(c.speech, profile)) ? 0 : c.chars), 0);
   const yen = extraYen(fresh);
@@ -3260,6 +3340,7 @@ function openSettings(msg) {
   $('#readAfterword').disabled = !settings.scriptOnly;
   renderEngine();
   renderUsage();
+  syncGemini();
   renderCache();
   loadVoices();
   setDlg.showModal();
@@ -3295,6 +3376,7 @@ $('#geminiKey').addEventListener('input', (e) => {
   settings.geminiKey = e.target.value.trim();
   saveSettings();
   $('#setMsg').hidden = true;
+  renderUsage();
 });
 $('#geminiStyle').addEventListener('change', (e) => {
   settings.geminiStyle = e.target.value;
@@ -3490,12 +3572,13 @@ $('#clearCache').addEventListener('click', async () => {
 function renderUsage() {
   const t = $('#usageText');
   if (!t) return;
-  const u = usage(), y = costYen(u);
+  renderGemini();
+  const u = usage(), y = costYen(u), quota = geminiQuota();
   const model = geminiModel(), sub = !model && nextSub();
   const now = model && model !== GEMINI_MODELS[0] ? `・今は${MODEL_NAME[model]}` : sub ? `・今は${SUBS[sub].name}の声` : '';
   const subs = subOrder().filter((id) => id !== 'xai' && id !== 'vv' && ((id === 'el' ? settings.elKey : settings.msKey) || u[id]))
     .map((id) => `${SUBS[id].name} ${subUse(id)}${id === 'el' && elSub?.limit ? `・${elCreditsText()}` : ''}<br>`).join('');
-  t.innerHTML = `Gemini 今月${fmtNum(u.gemini)}字・今日${geminiToday().n}回（無料）${now}<br>${subs}Grok ${fmtNum(u.xai)}字<br>${u.vv || settings.engine === 'vv' ? `VOICEVOX ${fmtNum(u.vv)}字（無料・Macで作る）<br>` : ''}料金の目安 ${fmtYen(y)}（上限 ${fmtNum(settings.budget)}円）`;
+  t.innerHTML = `Gemini 今月${fmtNum(u.gemini)}字（無料）・今日${quota.used}回${settings.geminiKey ? `・残り 約${quota.left}回` : ''}${now}<br>${subs}Grok ${fmtNum(u.xai)}字<br>${u.vv || settings.engine === 'vv' ? `VOICEVOX ${fmtNum(u.vv)}字（無料・Macで作る）<br>` : ''}料金の目安 ${fmtYen(y)}（上限 ${fmtNum(settings.budget)}円）`;
   const ratio = settings.budget ? y / settings.budget : 1;
   $('#usageFill').style.width = `${Math.min(100, ratio * 100)}%`;
   $('#usageMeter').classList.toggle('over', ratio >= 1);
@@ -4903,6 +4986,7 @@ async function plogText() {
     `端末：${navigator.userAgent}`,
     `開き方：${standalone ? 'ホーム画面のアイコンから' : 'ブラウザで'}`,
     `声：${ENGINE_NAME[settings.engine]}${model ? `（${model}）` : ''}・1話を1回で作る=${settings.saveCalls ? 'オン' : 'オフ'}・予備の順=${subs}・今日使えない予備=${subNames(subsOut()) || 'なし'}・話が終わったら次へ=${settings.autoNext ? 'オン' : 'オフ'}`,
+    `今日のGemini：${geminiQuota().rows.map((r) => `${MODEL_NAME[r.m]} ${r.used}/${r.limit}回${r.gone ? '（使い切り）' : ''}`).join('・')}${geminiOthers().at ? `（ほかの端末の分も足した・${hms(geminiOthers().at)}）` : '（この端末の分だけ）'}`,
     `保存の場所：${space}・保存の上限${settings.cacheGB}GB・つながり=${dbBroken ? `おかしい（${hms(dbBroken)}）` : 'ふつう'}`,
     `順番待ち：残り${saver.queue.length}話${saver.job ? `・作っている話 ${saver.job.done}/${saver.job.n}段落` : ''}${saver.paused ? `・止めている（${saver.paused}）` : ''}`,
     '',
@@ -4922,6 +5006,7 @@ document.addEventListener('visibilitychange', () => {
   const show = document.visibilityState !== 'hidden';
   plog(show ? `画面が表に戻った${saver.job ? `（順番待ち ${saver.job.done}/${saver.job.n}段落）` : ''}` : '画面が裏になった（画面を消した・ほかのアプリへ）');
   if (!show) return;
+  if (settings.engine === 'gemini') { scheduleEstimate(); syncGemini(); }
   // 戻ってきたら、保存の場所とのつながりを確かめ（切れていれば、つなぎ直す）、止まっている順番待ちを動かす
   idbStore('docs', 'readonly', (s) => s.count()).then(() => { if (saver.queue.length && !saver.paused) runSaver(); });
 });
@@ -4945,6 +5030,9 @@ renderSleep();
 scheduleEstimate();
 // 前に保存したWAVは、起動して少し落ち着いてから1つずつMP3に変える
 setTimeout(async () => { if (!store.get('wavScanned', false)) await findOldWav(); squeezeAll(); }, 3000);
+// Geminiの回数を、Macと持ち寄る（開いたときと、見ているあいだ2分ごと）
+setTimeout(syncGemini, 2500);
+setInterval(() => { if (settings.engine === 'gemini' && document.visibilityState !== 'hidden' && Date.now() - gemSyncAt > 115000) syncGemini(); }, 30000);
 // Macの作る係として開かれたときは、受け付け係の仕事を始める。iPhoneでMacを使うときは、設定をMacにそろえておく
 if (WORKER_MODE) runMacWorker();
 else if (macOn()) setTimeout(() => macSendConfig().catch((e) => plogSafe(`Macに設定を送れなかった（${e.message}）`)), 2000);
