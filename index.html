@@ -315,11 +315,12 @@ input, select, textarea {
 .seg label.wide { grid-column: 1 / -1; }
 .seg label:has(input:checked) { background: var(--surface); font-weight: 700; box-shadow: 0 1px 3px rgb(0 0 0 / .14); }
 .seg label:has(input:focus-visible) { outline: 2px solid var(--accent); }
-.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg input { position: absolute; left: 50%; bottom: 0; width: 1px; height: 1px; margin: 0; padding: 0; opacity: 0; pointer-events: none; }
 .seg small { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
 .msg { margin: 0; font-size: 14px; color: var(--err); }
 .pick { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; font-size: 14px; }
 .sub-part { display: flex; flex-direction: column; gap: 8px; }
+.el-body { display: flex; flex-direction: column; gap: 10px; }
 .sub-box { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -505,7 +506,8 @@ input, select, textarea {
       <div class="seg" role="radiogroup" aria-label="音声の種類">
         <label><input type="radio" name="engine" value="gemini">Gemini（Google）<small>無料・1日の回数に上限</small></label>
         <label><input type="radio" name="engine" value="xai">Grok（xAI）<small>文字数に応じて有料</small></label>
-        <label class="wide"><input type="radio" name="engine" value="vv">VOICEVOX（Macで作る）<small>無料・回数の上限なし</small></label>
+        <label><input type="radio" name="engine" value="vv">VOICEVOX<small>Macで作る・無料・上限なし</small></label>
+        <label><input type="radio" name="engine" value="el">ElevenLabs<small>契約のクレジットを使う</small></label>
       </div>
     </section>
 
@@ -557,11 +559,12 @@ input, select, textarea {
       <div id="elPart" class="sub-part">
         <label class="check"><input id="elFallback" type="checkbox">ElevenLabsの声で続ける</label>
         <div id="elBox" class="sub-box">
+          <div id="elBody" class="el-body">
           <div class="field-row">
             <input id="elKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ElevenLabsのキー（sk_で始まる）" aria-label="ElevenLabsのキー">
             <button type="button" class="btn ghost small" data-reveal="elKey">表示</button>
           </div>
-          <div class="field-row">
+          <div id="elVoiceRow" class="field-row">
             <select id="elVoice" aria-label="ElevenLabsの声"></select>
             <button type="button" id="elPreview" class="btn ghost small">試聴</button>
           </div>
@@ -571,6 +574,7 @@ input, select, textarea {
           <p id="elCredits" class="usage" hidden></p>
           <p id="elMsg" class="msg" hidden></p>
           <p class="hint">ElevenLabsは、無料プランなら月1万字ほど（1,500字の話で6〜7話）、有料プランなら契約した分まで使えます。有料プランで「使いすぎた分も払う」設定にしていると料金が増えるので、キーを作るときに上限を入れておくと安心です。キーに「History」の「Read」の許可も付けておくと、通信が切れたときに作り直さず、ElevenLabsの履歴から受け取ります（同じ部分でクレジットを二重に引かれません）。声は、キーを入れると一覧が出ます。日本語の声は、ElevenLabsのサイトの「Voices」で自分の一覧に追加すると、ここに出ます（一部の声は有料プランだけ）。キーはこの端末の中にだけ保存され、ElevenLabs以外には送られません。キーの作り方は<a href="https://github.com/yagisaki009/yomikoe#elevenlabs" target="_blank" rel="noopener">説明書き</a>にあります。</p>
+          </div>
         </div>
       </div>
       <div id="msPart" class="sub-part">
@@ -614,6 +618,12 @@ input, select, textarea {
         <button type="button" id="previewBtn" class="btn ghost small">試聴</button>
       </div>
       <p class="hint">どの声も日本語で話せます。声を変えると、まだ聞いていない部分は新しい声で作り直します。</p>
+    </section>
+
+    <section class="group" data-engine="el">
+      <h3>ElevenLabs</h3>
+      <div id="elHome" class="sub-box"></div>
+      <p class="hint">声は、上の「声」で選びます（ElevenLabsのサイトの「Voices」に入れてある声が出ます）。1文字で約1クレジットを使うので、1,500字の話で約1,500クレジットです。使わないかもしれない分を減らすため、先に作っておくのは次の段落までにします。一度作った段落は保存されるので、聞き直してもクレジットは減りません。今月のクレジットを使い切ったら、Geminiのときと同じ予備の声（VOICEVOXなど）で続けます。</p>
     </section>
 
     <section class="group">
@@ -726,7 +736,7 @@ const GEMINI_VOICES = { Achernar: ['f', 'やわらか'], Achird: ['m', '親し�
 // 無料枠は声のモデルごとに1日の回数が決まっている。いつものモデルを使い切ったら、同じ声・同じ指示が使える軽いモデルで続ける
 const GEMINI_MODELS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts'];
 const MODEL_NAME = { 'gemini-3.8-flash-tts': '3.8 Flash', 'gemini-3.8-flash-lite-tts': '3.8 Flash Lite' };
-const ENGINE_NAME = { gemini: 'Gemini', xai: 'xAI', vv: 'VOICEVOX' };
+const ENGINE_NAME = { gemini: 'Gemini', xai: 'xAI', vv: 'VOICEVOX', el: 'ElevenLabs' };
 // VOICEVOX（2026-11-26）：Macの中で作る無料の声。聞きくらべで選んでもらった2人（番号はVOICEVOXの声の番号）
 // 番号は VOICEVOX の声の番号。Macの受け付け係（Mac作り場/server.py の VV_SPEAKERS）にも同じ番号を入れる（2026-12-07 5人追加）
 const VV_VOICES = { 14: '冥鳴ひまり', 31: 'No.7（読み聞かせ）', 9: '波音リツ', 118: '夜語トバリ', 122: '暁記ミタマ', 126: '里石ユカ', 94: '中部つるぎ' };
@@ -755,8 +765,10 @@ const CHUNKING = {
   4: { first: [250], xai: { target: 400, max: 800 }, vv: { target: 400, max: 800 }, gemini: { target: 2000, max: 2300 }, pack: true },
   // 版5（設定の「回数を節約」）：最初の短い回も作らず、2,000字ほどまでの話を1回で作る。鳴るまでは、話を作り終えるのを待つ
   5: { first: [], xai: { target: 400, max: 800 }, vv: { target: 400, max: 800 }, gemini: { target: 2000, max: 2300 }, pack: true },
+  // 版6（ElevenLabsを主役にするとき・2026-12-17）：1回の頼み（600字・EL_PART）に収まる大きさ。v3は短すぎる文だと声が安定しないので、1回目も250字にする
+  6: { first: [250], el: { target: 550, max: 600 }, pack: true },
 };
-const CHUNK_VERSION = { xai: 1, vv: 1, gemini: 4 };
+const CHUNK_VERSION = { xai: 1, vv: 1, gemini: 4, el: 6 };
 const chunkVersion = (engine) => (engine === 'gemini' && settings.saveCalls ? 5 : CHUNK_VERSION[engine]);
 const AHEAD = 3, PARALLEL = 2;
 const CHARS_PER_MIN = 330;
@@ -792,11 +804,11 @@ if (!store.get('elFirst', false)) { settings.subFirst = 'el'; settings.elFallbac
 // Geminiを使い切ったら、MacのVOICEVOX（冥鳴ひまり）で続ける（2026-11-27・本人の希望「gemini→ひまり」）。
 // 一度だけ。このあと選び直したものは変えない
 if (!store.get('vvFirst', false)) { settings.subFirst = 'vv'; settings.vvFallback = true; saveSettings(); store.set('vvFirst', true); }
-const VOICE_SETTING = { gemini: 'geminiVoice', xai: 'voice', vv: 'vvVoice' };
+const VOICE_SETTING = { gemini: 'geminiVoice', xai: 'voice', vv: 'vvVoice', el: 'elVoice' };
 const curVoice = () => settings[VOICE_SETTING[settings.engine] || 'voice'];
 // VOICEVOXはキーのかわりに、Macの合言葉があれば使える
 const curKey = () => keyOf(settings.engine);
-const needKeyMsg = () => (settings.engine === 'vv' ? 'VOICEVOXの声は、Macで作ります。下の「Macで作る」に、Macの合言葉を入れてください。' : `はじめに、${ENGINE_NAME[settings.engine]}のAPIキーを入れてください。`);
+const needKeyMsg = () => (settings.engine === 'el' ? (settings.elKey ? 'ElevenLabsの声を選んでください。' : 'はじめに、ElevenLabsのキーを入れてください（「声」のすぐ下にあります）。') : settings.engine === 'vv' ? 'VOICEVOXの声は、Macで作ります。下の「Macで作る」に、Macの合言葉を入れてください。' : `はじめに、${ENGINE_NAME[settings.engine]}のAPIキーを入れてください。`);
 // 動作確認のときだけ宛先を差し替えられるようにしてある
 const API = store.get('apiBase', 'https://api.x.ai/v1');
 const GEMINI_API = store.get('geminiBase', 'https://generativelanguage.googleapis.com/v1beta');
@@ -1092,9 +1104,10 @@ async function findOldWav() {
 class TtsError extends Error { constructor(kind, msg) { super(msg); this.kind = kind; } }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // 声の組み合わせ（サービス・声・雰囲気）。同じ文章でも組み合わせが違えば別の音声になる
-const curProfile = () => ({ engine: settings.engine, voice: curVoice(), style: settings.engine === 'gemini' ? settings.geminiStyle.trim() : '', chunk: chunkVersion(settings.engine) });
+// ElevenLabsはモデル（v3など）で声が変わるので、雰囲気の代わりにモデルを入れておく
+const curProfile = () => ({ engine: settings.engine, voice: curVoice(), style: settings.engine === 'gemini' ? settings.geminiStyle.trim() : settings.engine === 'el' ? settings.elModel : '', chunk: chunkVersion(settings.engine) });
 const keyFor = (text, p = curProfile()) => hash(`${p.engine}|${p.voice}|${p.style}|ja|${text}`);
-const keyOf = (engine) => (engine === 'gemini' ? settings.geminiKey : engine === 'vv' ? (macParts() ? 'mac' : '') : settings.apiKey);
+const keyOf = (engine) => (engine === 'gemini' ? settings.geminiKey : engine === 'vv' ? (macParts() ? 'mac' : '') : engine === 'el' ? (settings.elVoice ? settings.elKey : '') : settings.apiKey);
 
 // 返事が来ないまま止まった通信を打ち切る。iPhoneでは、裏に回ったあとなどに、通信が終わりも失敗もしないまま止まることがあり、
 // そのままだと、再生も順番待ちもずっと進まない（同じ段落を頼んだほうも、その出来上がりを待ち続ける）。
@@ -1535,6 +1548,7 @@ async function makeElPart(k, body, voice) {
       plogSafe(`ElevenLabsの文字ごとの時刻は使えなかった（${res.status} ${code}）。ふつうに受け取る`);
       continue;
     }
+    if (res.status === 429 || res.status >= 500) throw new TtsError('temp', `ElevenLabsが混み合っているようです（${res.status}）。`);
     if (/unusual_activity/.test(code + raw)) throw new TtsError('auth', 'ElevenLabsが、無料プランでの利用を止めました（いつもと違う使い方と判断されたようです）。');
     if (/invalid_api_key|missing_permissions/.test(code + raw) || res.status === 401) throw new TtsError('auth', 'ElevenLabsのキーが正しくないか、キーに「Text to Speech」の許可が付いていません。');
     if (res.status === 402 || /paid|subscription|tier/i.test(code + detail)) throw new TtsError('auth', 'この声かモデルは、ElevenLabsの有料プランでないと使えません。設定で別の声を選んでください。');
@@ -1690,6 +1704,7 @@ async function makeStandIn(text, signal, key, skip = [], why = '', main = 'gemin
   }
   // 無料分を使い切った以外の理由（キーの間違い等）なら、その理由を伝える
   if (lastErr && lastErr.kind !== 'subquota') throw lastErr;
+  if (main === 'el') throw new TtsError('subquota', 'ElevenLabsの今月のクレジットを使い切りました。予備の声も、今日はもう使えません。');
   throw main === 'xai' ? new TtsError('temp', 'Grokがうまくつながらず、予備の声も、今日はもう使えません。') : allOutError();
 }
 
@@ -1713,6 +1728,11 @@ async function synth(text, signal, p = curProfile(), standIn = true) {
     catch (e) {
       // Geminiの枠が切れたとき、またはGrokが落ちたときは、予備の声で続ける
       const grokDown = p.engine === 'xai' && (e.kind === 'net' || e.kind === 'temp');
+      // ElevenLabsが主役で、今月のクレジットを使い切ったときも、予備の声（VOICEVOXなど）で続ける。キーや声の間違いは、そのまま伝える
+      if (p.engine === 'el' && e.kind === 'subquota' && standIn) {
+        if (nextSub(['el'])) return makeStandIn(text, signal, key, ['el'], 'ElevenLabsの今月のクレジットを使い切ったので、', 'el');
+        throw e;
+      }
       if ((e.kind !== 'quota' && !grokDown) || !standIn) throw e;
       if (grokDown && e.kind === 'net' && navigator.onLine === false) throw e; // 本当に圏外なら、次の声でも同じ
       const skip = grokDown ? ['xai'] : [];
@@ -1801,9 +1821,29 @@ async function requestVvSub(text, signal, voice = settings.vvVoice) {
   pcm.forEach((b, i) => { all.set(b, o); o += b.length + pads[i]; });
   return pcmWav(all, VV_RATE);
 }
+// ElevenLabsを主役にするとき（2026-12-17・本人の希望「VOICEVOXみたいに普通に選択肢の中に」）
+async function makeEl(text, signal, p, key) {
+  // 使い切ったと分かったあとは、段落ごとに断られに行かない（声が段落ごとに入れかわるのも防ぐ）。残りが戻ったら loadElCredits が印を消す
+  if (elSpent()) throw new TtsError('subquota', subWhy('el'));
+  const n = text.length;
+  addUsage('el', n);
+  try {
+    const buf = await requestEl(text, signal, p.voice, p.style || settings.elModel);
+    if (subKeys.delete(key)) saveSubKeys();
+    cachePut(key, buf);
+    loadElCredits();
+    return Object.assign(toBlob(buf), { via: 'ElevenLabs' });
+  } catch (e) {
+    addUsage('el', -n);
+    if (e.kind === 'subquota') markSubOut('el', e.message);
+    throw e;
+  }
+}
+const elSpent = () => subsOut().includes('el') && subWhy('el').includes('使い切り');
 async function makeSpeech(text, signal, p, key) {
   const { engine, voice } = p;
   if (engine === 'vv') return makeVv(text, signal, p, key);
+  if (engine === 'el') return makeEl(text, signal, p, key);
   if (!keyOf(engine)) throw new TtsError('nokey', `${ENGINE_NAME[engine]}のAPIキーが入っていません。`);
   const n = text.length;
   if (!overBudgetOk && costYen(usage()) + extraYen(n, engine) > settings.budget) throw new TtsError('budget', `今月の上限（${fmtNum(settings.budget)}円）に達しました。`);
@@ -2231,7 +2271,8 @@ async function renderEstimate() {
   $('#resumeBtn').hidden = !resumable;
   if (resumable) $('#resumeBtn').textContent = `続きから（${pos.i + 1}段落目）`;
   const u = usage();
-  const used = settings.engine === 'gemini' ? geminiDayLine() : settings.engine === 'vv' ? 'VOICEVOXはMacの中で作るので、何話でも無料です' : `今月 ${fmtYen(costYen(u))} / ${fmtNum(settings.budget)}円`;
+  if (settings.engine === 'el' && !elSub && !elAsked) { elAsked = true; loadElCredits().then(scheduleEstimate); }
+  const used = settings.engine === 'gemini' ? geminiDayLine() : settings.engine === 'vv' ? 'VOICEVOXはMacの中で作るので、何話でも無料です' : settings.engine === 'el' ? `ElevenLabs 今月この端末で${fmtNum(u.el)}字${elSub?.limit ? ` ・ ${elCreditsText()}` : ''}` : `今月 ${fmtYen(costYen(u))} / ${fmtNum(settings.budget)}円`;
   if (!total) { $('#estimate').textContent = `文章を入れると、読み上げ時間と料金の目安が出ます。${used}`; return; }
   const keys = await cacheKeys();
   const fresh = chunks.reduce((a, c) => a + (keys.has(keyFor(c.speech, profile)) ? 0 : c.chars), 0);
@@ -2243,6 +2284,7 @@ async function renderEstimate() {
   const cost = settings.engine === 'gemini'
     ? (!needed ? '<b>✓ 端末に保存済み</b>（回数を使いません）' : !geminiModel() && nextSub() ? `${SUBS[nextSub()].name}の声で作る分 約<b>${fmtNum(fresh)}</b>字（${SUBS[nextSub()].free ? '無料' : SUBS[nextSub()].cost || 'クレジットを使います'}）` : `Geminiに送る回数 約<b>${needed}</b>回（無料）`)
     : settings.engine === 'vv' ? (!needed ? '<b>✓ 端末に保存済み</b>' : 'Macで作る（<b>無料</b>）')
+    : settings.engine === 'el' ? (!needed ? '<b>✓ 端末に保存済み</b>（クレジットを使いません）' : `ElevenLabsのクレジット 約<b>${fmtNum(fresh)}</b>${elSub?.limit && fresh > elSub.left ? '（残りでは足りません。足りない分は予備の声で作ります）' : ''}`)
     : `料金の目安 <b>${fmtYen(yen)}</b>${note}`;
   $('#estimate').innerHTML = `<b>${fmtNum(text.length)}</b>字 ・ 約<b>${fmtDur(mins)}</b> ・ ${cost}${skipped}<br>${used}`;
 }
@@ -2623,7 +2665,7 @@ function quietRetry(i, e) {
   return true;
 }
 // ElevenLabsの声で作るときは、聞かないかもしれない先の段落にクレジットを使わないよう、次の段落までにする
-const aheadNow = () => (R.profile?.engine === 'gemini' && !geminiModel() && nextSub() === 'el' ? 1 : AHEAD);
+const aheadNow = () => (R.profile?.engine === 'el' || (R.profile?.engine === 'gemini' && !geminiModel() && nextSub() === 'el') ? 1 : AHEAD);
 function prefetch() {
   if (!R.ctrl || R.halted) return;
   let busy = 0;
@@ -3221,18 +3263,23 @@ function openSettings(msg) {
   renderCache();
   loadVoices();
   setDlg.showModal();
-  if (!curKey()) $(settings.engine === 'gemini' ? '#geminiKey' : settings.engine === 'vv' ? '#macLink' : '#apiKey').focus();
+  if (!curKey()) $(settings.engine === 'gemini' ? '#geminiKey' : settings.engine === 'vv' ? '#macLink' : settings.engine === 'el' ? (settings.elKey ? '#voice' : '#elKey') : '#apiKey').focus();
 }
 function renderEngine() {
   for (const r of document.querySelectorAll('input[name="engine"]')) r.checked = r.value === settings.engine;
   for (const el of document.querySelectorAll('[data-engine]')) el.hidden = el.dataset.engine !== settings.engine;
   for (const b of document.querySelectorAll('[data-grok]')) b.hidden = settings.engine !== 'xai';
+  // ElevenLabsのキー・モデル・間の欄は1つだけ持ち、主役のときは「ElevenLabs」の欄へ、予備のときは「無料枠を使い切ったとき」の欄へ移す
+  const main = settings.engine === 'el';
+  $(main ? '#elHome' : '#elBox').append($('#elBody'));
+  $('#elVoiceRow').hidden = main; // 主役のときの声は、下の「声」で選ぶ
 }
 $('#openSettings').addEventListener('click', () => openSettings());
 $('#closeSettings').addEventListener('click', () => setDlg.close());
 setDlg.addEventListener('click', (e) => { if (e.target === setDlg) setDlg.close(); });
 setDlg.addEventListener('close', () => {
   scheduleEstimate();
+  remakeIfChosen();
   if (R.halted && curKey()) resume();
 });
 
@@ -3269,7 +3316,8 @@ for (const r of document.querySelectorAll('input[name="engine"]')) {
     renderEngine();
     renderUsage();
     loadVoices();
-    remakeAhead();
+    if (r.value === 'el') { loadElVoices(); loadElCredits(); }
+    remakeChosen();
   });
 }
 for (const id of ['budget', 'fx', 'price']) {
@@ -3342,6 +3390,7 @@ function fillEl() {
   if (!m.options.length) for (const [id, name] of Object.entries(EL_MODELS)) m.add(new Option(name, id));
   m.value = settings.elModel;
   $('#elGap').value = String(settings.elGap);
+  if (settings.engine === 'el') fillVoices();
 }
 async function loadElVoices() {
   fillEl();
@@ -3391,7 +3440,7 @@ $('#elFallback').addEventListener('change', (e) => { settings.elFallback = e.tar
 $('#elKey').addEventListener('input', (e) => { settings.elKey = e.target.value.trim(); saveSettings(); elLoaded = false; elHistory = null; $('#elMsg').hidden = true; renderUsage(); });
 $('#elKey').addEventListener('change', () => { clearSubOut('el'); loadElVoices(); loadElCredits(); });
 // ElevenLabsの契約の残り（キーに「User」の読み取りの許可があるときだけ読める）
-let elSub = null;
+let elSub = null, elAsked = false;
 async function loadElCredits() {
   if (!settings.elKey) { elSub = null; renderElCredits(); return; }
   // 履歴を読めるキーかどうかも確かめておく（読めないと、通信が切れた部分を受け取れない）
@@ -3407,6 +3456,7 @@ async function loadElCredits() {
     if (res.ok) {
       const d = await res.json();
       elSub = { left: Math.max(0, (d.character_limit || 0) - (d.character_count || 0)), limit: d.character_limit || 0, reset: d.next_character_count_reset_unix || 0 };
+      if (elSub.left >= EL_PART && elSpent()) clearSubOut('el'); // 月が変わった・買い足した
     } else elSub = { error: res.status === 401 ? 'perm' : 'other' };
   } catch { elSub = null; }
   renderElCredits();
@@ -3426,7 +3476,7 @@ function renderElCredits() {
   el.innerHTML = lines.map(escXml).join('<br>');
 }
 $('#elVoice').addEventListener('change', (e) => { settings.elVoice = e.target.value; saveSettings(); clearSubOut('el'); });
-$('#elModel').addEventListener('change', (e) => { settings.elModel = e.target.value; saveSettings(); clearSubOut('el'); });
+$('#elModel').addEventListener('change', (e) => { settings.elModel = e.target.value; saveSettings(); clearSubOut('el'); if (settings.engine === 'el') remakeChosen(); });
 $('#elGap').addEventListener('change', (e) => { settings.elGap = Number(e.target.value); saveSettings(); });
 $('#resetUsage').addEventListener('click', () => { store.set('usage', { month: monthKey(), xai: 0, gemini: 0, el: 0, ms: 0 }); renderUsage(); });
 $('#clearCache').addEventListener('click', async () => {
@@ -3481,6 +3531,11 @@ function fillVoices() {
     }
   } else if (settings.engine === 'vv') {
     for (const id of VV_ORDER) sel.add(new Option(VV_VOICES[id], id));
+  } else if (settings.engine === 'el') {
+    const list = store.get('elVoices', []);
+    if (!list.length) sel.add(new Option(settings.elKey ? '声の一覧を読み込んでいます…' : 'キーを入れると声の一覧が出ます', ''));
+    for (const v of list) sel.add(new Option(v.label, v.id));
+    if (!settings.elVoice) return;
   } else {
     for (const v of store.get('voices', VOICES.map((id) => ({ id, name: capitalize(id) })))) sel.add(new Option(v.name, v.id));
   }
@@ -3501,8 +3556,21 @@ $('#voice').addEventListener('change', (e) => {
   settings[VOICE_SETTING[settings.engine] || 'voice'] = e.target.value;
   saveSettings();
   if (settings.engine === 'vv') { $('#vvSubVoice').value = settings.vvVoice; clearSubOut('vv'); }
-  remakeAhead();
+  if (settings.engine === 'el') { $('#elVoice').value = settings.elVoice; clearSubOut('el'); }
+  remakeChosen();
 });
+// ElevenLabsは、声やモデルを選んでいる途中で作り直すと、選ぶたびにクレジットが減るので、設定を閉じてから1回だけ作り直す
+let remakeLater = false;
+function remakeChosen() {
+  remakeLater = settings.engine === 'el' && setDlg.open;
+  if (!remakeLater) remakeAhead();
+}
+function remakeIfChosen() {
+  if (!remakeLater) return;
+  remakeLater = false;
+  const p = curProfile(), q = R.profile;
+  if (q && (p.engine !== q.engine || p.voice !== q.voice || p.style !== q.style)) remakeAhead();
+}
 // 先読みしていた分を、新しい声で作り直す
 function remakeAhead() {
   if (!R.ctrl) return;
@@ -3554,6 +3622,7 @@ $('#previewBtn').addEventListener('click', async () => {
   btn.disabled = true;
   btn.textContent = '作成中…';
   $('#setMsg').hidden = true;
+  if (settings.engine === 'el') clearSubOut('el'); // 試聴は、断られていても本当に試す
   try {
     const blob = await synth(PREVIEW_TEXT, undefined, curProfile(), false);
     previewAudio.src = URL.createObjectURL(blob);
@@ -3569,7 +3638,8 @@ $('#previewBtn').addEventListener('click', async () => {
 
 /* ---------- 履歴 ---------- */
 const fmtDate = (ts) => { const d = new Date(ts); return `${d.getMonth() + 1}月${d.getDate()}日 ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
-const voiceLabel = (p) => (p.engine === 'gemini' ? `Gemini・${p.voice}` : p.engine === 'vv' ? `VOICEVOX・${VV_VOICES[p.voice] || p.voice}` : `Grok・${capitalize(p.voice)}`);
+const elLabel = (p) => { const name = store.get('elVoices', []).find((v) => v.id === p.voice)?.name; return `ElevenLabs${name ? `・${name}` : ''}（${(p.style || '').replace(/^eleven_(multilingual_)?/, '')}）`; };
+const voiceLabel = (p) => (p.engine === 'gemini' ? `Gemini・${p.voice}` : p.engine === 'vv' ? `VOICEVOX・${VV_VOICES[p.voice] || p.voice}` : p.engine === 'el' ? elLabel(p) : `Grok・${capitalize(p.voice)}`);
 function make(tag, cls, text) { const el = document.createElement(tag); if (cls) el.className = cls; if (text != null) el.textContent = text; return el; }
 
 const rawCache = new Map();
@@ -4722,7 +4792,7 @@ async function openExport() {
   const yen = extraYen(fresh, R.profile.engine);
   const mins = Math.max(1, Math.round(R.total / CHARS_PER_MIN));
   $('#expInfo').textContent = `全${R.chunks.length}段落・約${fmtDur(mins)}の音声を、1つの音声ファイルにまとめます。`
-    + (fresh ? `まだ作っていない${fmtNum(fresh)}字分（${yen ? `約${fmtYen(yen)}` : '無料枠の範囲内'}）を新しく作ります。` : 'すべて作成済みなので、料金はかかりません。')
+    + (fresh ? `まだ作っていない${fmtNum(fresh)}字分（${R.profile.engine === 'el' ? 'ElevenLabsのクレジットを使います' : yen ? `約${fmtYen(yen)}` : '無料枠の範囲内'}）を新しく作ります。` : 'すべて作成済みなので、料金はかかりません。')
     + (mins > 180 ? '長いので、まとめるのに数分かかることがあります。' : '');
   $('#expFill').style.width = '0';
   $('#expMsg').hidden = true;
