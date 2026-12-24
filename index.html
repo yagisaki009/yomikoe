@@ -312,6 +312,9 @@ input, select, textarea {
 .gem-quota .meter { height: 8px; border-radius: 4px; }
 .hint { margin: 0; font-size: 13px; line-height: 1.65; color: var(--muted); }
 .check { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+.full-read { margin-top: 12px; font-size: 15px; }
+.full-read span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.full-read small { font-size: 12px; color: var(--muted); }
 .check input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
 .seg label { position: relative; padding: 8px 6px; border-radius: 9px; text-align: center; font-size: 15px; line-height: 1.35; cursor: pointer; }
@@ -371,6 +374,7 @@ input, select, textarea {
       <button type="button" data-wrap="soft" data-grok>やわらかく</button>
       <button type="button" data-wrap="slow" data-grok>ゆっくり</button>
     </div>
+    <label class="check full-read"><input id="fullRead" type="checkbox"><span>全読モード<small>要約・概要欄も飛ばさず、貼った文を全部読む</small></span></label>
     <p id="estimate" class="estimate"></p>
     <div class="actions">
       <button type="button" id="pasteBtn" class="btn ghost">貼り付け</button>
@@ -650,7 +654,7 @@ input, select, textarea {
 
     <section class="group">
       <h3>台本の読み方</h3>
-      <label class="check"><input id="scriptOnly" type="checkbox">題名と本文だけを読む</label>
+      <label class="check"><input id="scriptOnly" type="checkbox">題名と本文だけを読む（外すと、読み上げ画面の「全読モード」と同じ）</label>
       <label class="check"><input id="readAfterword" type="checkbox">あとがきは読む</label>
       <p class="hint">「💴📙の題名」と「───」の区切り線がある台本では、■5行要約・■あとがき・■オマージュ・■概要欄用タイトル（【短】【長】）・アルバムの説明などを飛ばして、題名と本文だけを読みます。区切り線の形がちがう台本でも、【要約】や■要約などの見出しを見つけて飛ばします。普通の文章は、すべて読みます。</p>
     </section>
@@ -2216,10 +2220,15 @@ function skipKind(t) {
 }
 // どちらの決まりで読むか：上の決まりで、うまく取り出せていればそのまま（保存してある音声を使えるように）。
 // 取り出せずに全部読むことになる・要約が残る・本文のほとんどが落ちるときだけ、その2で読む（v: 2 の印を付ける）
+// 2026-12-24：要約などの見出しが1つもない（その2が何も飛ばさない）のに、上の決まりが本文の4割以上を落とすときは、全部読む。
+// 区切り線で何話・何章にも分けた文章（「💴📙の題名 ━━━ ①… ━━━ ②…」や、章ごとに「───」を引いた話）では、
+// 上の決まりが最初の区切り線の下しか本文と見ず、残りを概要欄のように飛ばしていた（手元の台本では「正の字」の11本がこの形）
+const speakCount = (t) => (t.match(/[\p{L}\p{N}]/gu) || []).length;
 function pickFilter(raw, afterword) {
   const a = parseScript(raw, { afterword }).readable, b = parseScript2(raw, { afterword }).readable;
   const old = a === raw ? null : { afterword };
-  if (b === raw || b === a || (!old && b.length < raw.length / 4)) return old;
+  if (b === raw) return old && speakCount(a) < speakCount(raw) * 0.6 ? { all: true } : old;
+  if (b === a || (!old && b.length < raw.length / 4)) return old;
   const leak = a.split('\n').some((l) => { const t = l.trim(); return COUNT_LINE.test(t) || skipKind(t) === 'rest' || (skipKind(t) === 'block' && /要約|サマリー|あらすじ/.test(t)); });
   return !old || leak || b.length > a.length * 2.5 ? { afterword, v: 2 } : old;
 }
@@ -2297,15 +2306,22 @@ function parseScript2(raw, { afterword = false } = {}) {
 }
 const extractReadable = (raw, opts) => parseScript(raw, opts).readable;
 // 今の設定で、この文章のどこを読むか。普通の文章（台本でない）なら null
+// { all: true }＝台本だが全部読む（全読モード・本文を落としてしまう形）。題名の頭の💴📙などの絵文字だけを外して、声に送らない。
+// 台本でない普通の文章は、全読モードでも null のまま（いままでの履歴の音声をそのまま使えるように）
 function readFilterFor(text) {
-  return settings.scriptOnly ? pickFilter(text, settings.readAfterword) : null;
+  const f = pickFilter(text, settings.readAfterword);
+  return settings.scriptOnly ? f : f ? { all: true } : null;
 }
 // 2026-12-14 より前の版での読み方（前に途中まで聞いた話の「続きから」を、そのときの区切りのまま開くため）
 function oldFilterFor(text) {
   const filter = { afterword: settings.readAfterword };
-  return !settings.scriptOnly || extractReadable(text, filter) === text ? null : filter;
+  // 本文のほとんどを落としていた形（12/24 から全部読む）は、前の削った読み方の続きを開かない
+  return !settings.scriptOnly || extractReadable(text, filter) === text || pickFilter(text, settings.readAfterword)?.all ? null : filter;
 }
-const readableOf = (text, filter) => (filter ? extractReadable(text, filter) : text);
+const PICTO = /[\p{Extended_Pictographic}\uFE0F\u200D]/gu;
+const readableOf = (text, filter) => (!filter ? text : filter.all ? text.replace(PICTO, '') : extractReadable(text, filter));
+// 話の目次に使う、取り出し方（全部読むときは、元の文章の行のまま）
+const cutFilter = (filter) => (filter && !filter.all ? filter : null);
 // 履歴の見分け方。台本の読み方を指定しないとき（普通の文章）は、以前の版と同じ見分け方になる
 const docIdOf = (text, profile, dict, filter) => hash(JSON.stringify(filter ? [text, profile, dict, filter] : [text, profile, dict]));
 const sessionSig = (text, dict, filter) => hash(text + '\u0000' + dict + '\u0000' + JSON.stringify(filter));
@@ -2359,7 +2375,9 @@ async function renderEstimate() {
   const yen = extraYen(fresh);
   const mins = Math.max(1, Math.round(total / CHARS_PER_MIN / settings.rate));
   const note = settings.engine === 'gemini' && fresh ? '（無料枠）' : fresh < total ? '（作成済みの部分は無料）' : '';
-  const skipped = filter ? `<br>台本なので、題名と本文の<b>${fmtNum(readable.length)}</b>字だけを読みます（要約・概要欄などは飛ばします）` : '';
+  const skipped = filter?.all ? (settings.scriptOnly ? '<br>区切り線で何話にも分けた文なので、全部読みます（題名の頭の絵文字は読みません）' : '<br>全読モード：要約・概要欄も飛ばさず、全部読みます（題名の頭の絵文字は読みません）')
+    : filter ? `<br>台本なので、題名と本文の<b>${fmtNum(readable.length)}</b>字だけを読みます（要約・概要欄などは飛ばします。全部読むときは「全読モード」に）`
+    : '';
   const needed = chunks.filter((c) => !keys.has(keyFor(c.speech, profile))).length;
   const cost = settings.engine === 'gemini'
     ? (!needed ? '<b>✓ 端末に保存済み</b>（回数を使いません）' : !geminiModel() && nextSub() ? `${SUBS[nextSub()].name}の声で作る分 約<b>${fmtNum(fresh)}</b>字（${SUBS[nextSub()].free ? '無料' : SUBS[nextSub()].cost || 'クレジットを使います'}）` : `Geminiに送る回数 約<b>${needed}</b>回（無料）`)
@@ -2660,7 +2678,7 @@ function startReading(text, from = 0, offset = 0, doc = null, auto = false, star
   R.filter = doc ? doc.filter || null : readFilterFor(text);
   R.docId = docIdOf(text, R.profile, R.dict, R.filter); // 履歴に残すときと同じ印（ブックマークをこの話に結びつける）
   // 話の題名の位置。題名と本文だけを読むときは読む文章の中、全文を読むときは元の文章の中で探す
-  const stories = parseScript(text, R.filter || {}).stories.map((st) => ({ ...st, line: R.filter ? st.line : st.rawLine }));
+  const cut = cutFilter(R.filter), stories = parseScript(text, cut || {}).stories.map((st) => ({ ...st, line: cut ? st.line : st.rawLine }));
   R.chunks = chunkText(readableOf(text, R.filter), { engine: R.profile.chunkBy || R.profile.engine, dict: R.dict, chunk: R.profile.chunk || 1, marks: new Set(stories.map((st) => st.line)) });
   if (!R.chunks.length) { showNotice('読み上げる文章がありません。'); return; }
   R.chunkKeys = R.chunks.map((c) => keyFor(c.speech, R.profile));
@@ -3409,7 +3427,17 @@ for (const id of ['budget', 'fx', 'price']) {
   });
 }
 $('#dict').addEventListener('input', (e) => { settings.dict = e.target.value; saveSettings(); });
-$('#scriptOnly').addEventListener('change', (e) => { settings.scriptOnly = e.target.checked; $('#readAfterword').disabled = !e.target.checked; saveSettings(); });
+function setScriptOnly(on) {
+  settings.scriptOnly = on;
+  saveSettings();
+  $('#scriptOnly').checked = on;
+  $('#fullRead').checked = !on;
+  $('#readAfterword').disabled = !on;
+  scheduleEstimate();
+}
+$('#scriptOnly').addEventListener('change', (e) => setScriptOnly(e.target.checked));
+$('#fullRead').addEventListener('change', (e) => setScriptOnly(!e.target.checked));
+$('#fullRead').checked = !settings.scriptOnly;
 $('#readAfterword').addEventListener('change', (e) => { settings.readAfterword = e.target.checked; saveSettings(); });
 $('#geminiFallback').addEventListener('change', (e) => { settings.geminiFallback = e.target.checked; saveSettings(); renderUsage(); });
 $('#saveCalls').addEventListener('change', (e) => { settings.saveCalls = e.target.checked; saveSettings(); });
@@ -3754,7 +3782,7 @@ async function renderHistory() {
     const fill = make('span');
     fill.style.width = `${pos.done ? 100 : Math.round((pos.i || 0) / d.n * 100)}%`;
     bar.append(fill);
-    open.append(make('span', 'hist-title', d.title || '（無題）'), make('span', 'hist-meta', `${fmtDate(d.updatedAt)} ・ ${fmtNum(d.chars)}字 ・ ${made.label}${d.filter ? ' ・ 題名と本文のみ' : ''}`), state, bar);
+    open.append(make('span', 'hist-title', d.title || '（無題）'), make('span', 'hist-meta', `${fmtDate(d.updatedAt)} ・ ${fmtNum(d.chars)}字 ・ ${made.label}${d.filter?.all ? ' ・ 全部読む' : d.filter ? ' ・ 題名と本文のみ' : ''}`), state, bar);
     const actions = make('div', 'hist-actions');
     const acts = [['copy', '原文をコピー'], ['rename', '名前を変える'], ['delete', '削除']];
     if (!playing) acts.unshift(nextAt >= 0 ? ['unnext', '次に聞くのをやめる'] : ['next', '次に聞く']);
