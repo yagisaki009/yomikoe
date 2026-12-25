@@ -329,33 +329,42 @@ input, select, textarea {
 .el-body { display: flex; flex-direction: column; gap: 10px; }
 .sub-box { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); }
 
-/* 声のメモのお試し */
-.koe-card { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
-.koe-card p { flex: 1; min-width: 0; margin: 0; font-size: 15px; line-height: 1.5; }
-.koe-card small { display: block; font-size: 12px; color: var(--muted); }
-.koe-card .btn { flex: none; }
-.koe-lead { margin: 10px 0 0; }
-.koe-eg { margin: 12px 0; padding: 8px 14px; border-left: 3px solid var(--accent); background: var(--surface); font: 500 16px/1.9 var(--f-read); }
-#koeView .actions { margin: 14px 0; }
-#koeView > .hint { margin-top: 10px; }
-.koe-now { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 52px); z-index: 4; background: var(--bg); padding-block: 6px 10px; }
-.koe-state { margin: 0 0 8px; font-weight: 700; }
-.koe-level { height: 8px; border-radius: 4px; }
-.koe-now .hint { margin-top: 6px; }
-.koe-level.voice > div { background: var(--ok); }
-.koe-lines { list-style: none; margin: 4px 0 16px; padding: 0; }
-.koe-lines li { padding: 7px 12px; border-radius: 10px; font: 500 17px/1.9 var(--f-read); transition: background-color .35s; }
-.koe-lines li.now { background: var(--now); }
-.koe-lines p { margin: 0; }
-.koe-memo { display: flex; align-items: center; gap: 10px; margin: 6px 0 4px; padding: 8px 8px 8px 12px; border: 1px solid var(--accent); border-radius: 10px; background: var(--surface); font: 700 15px/1.6 var(--f-ui); }
-.koe-memo.dim { border-color: var(--line); color: var(--muted); font-weight: 400; }
-.koe-memo span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.koe-memo .btn { flex: none; font-size: 13px; white-space: nowrap; }
-.koe-q { margin: 0 0 18px; }
-.koe-q p { margin: 0 0 8px; font-weight: 700; }
-.koe-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.koe-choices button { padding: 12px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-.koe-choices button[aria-pressed="true"] { border-color: var(--accent); background: var(--now); font-weight: 700; }
+/* 声のメモ */
+.memo-btn { gap: 5px; color: var(--muted); white-space: nowrap; }
+.memo-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.memo-btn.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.memo-bar { display: flex; align-items: center; gap: 10px; min-height: 38px; margin-bottom: 12px; }
+.memo-bar p { flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 1.4; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.memo-bar .btn { flex: none; white-space: nowrap; }
+.memo-level { flex: none; width: 40px; height: 8px; border-radius: 4px; }
+.memo-level > div { transition: width .1s linear; }
+.memo-level.voice > div { background: var(--ok); }
+@media (min-width: 601px) { body.memo-on.has-player main { padding-bottom: 240px; } }
+@media (max-width: 600px) { body.memo-on.has-player main { padding-bottom: 270px; } .player-tools { max-width: 100%; flex-wrap: wrap; justify-content: center; } }
+@media (max-width: 480px) { .player-tools:has(.memo-btn:not([hidden])) .vol input { width: 48px; } }
+/* 本文の中：メモを付けた文に線、その段落の下にメモ */
+.memo-at { text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: .28em; }
+.memo-at.done { text-decoration-color: var(--ok); }
+.memo { display: flex; align-items: flex-start; gap: 8px; width: 100%; margin: 0; padding: 9px 12px; border: 1px solid var(--accent); border-radius: 10px; background: var(--surface); color: var(--ink); font: 700 15px/1.55 var(--f-ui); text-align: left; }
+.memo svg { flex: none; width: 15px; height: 15px; margin-top: 4px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.memo span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.memo small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+.memo.done { border-color: var(--line); color: var(--muted); font-weight: 500; }
+.memo.done svg { stroke: var(--ok); }
+/* 一覧 */
+.memo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.memo-list li { display: flex; flex-direction: column; gap: 6px; padding-top: 14px; border-top: 1px solid var(--line); }
+.memo-list li.memo-pick textarea { border-color: var(--accent); }
+.memo-list .q { margin: 0; font: 500 15px/1.7 var(--f-read); color: var(--muted); overflow-wrap: anywhere; }
+.memo-list textarea { resize: none; overflow: hidden; font-weight: 700; }
+.memo-list .acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.memo-list .gone { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; font-size: 14px; color: var(--muted); }
+/* 直した台本が届いたとき */
+.todoke { display: flex; flex-direction: column; gap: 10px; margin: 0 0 16px; }
+.todoke-item { padding: 12px 14px; border: 1px solid var(--accent); border-radius: var(--r); background: var(--surface); }
+.todoke-item p { margin: 0 0 10px; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.todoke-item small { display: block; font-size: 13px; color: var(--muted); }
+.todoke-item .btn.primary { flex: 0 0 auto; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -390,10 +399,7 @@ input, select, textarea {
 
 <main>
   <section id="editView">
-    <div id="koeCard" class="koe-card" hidden>
-      <p><b>声のメモのお試し</b><small>朗読を聴きながら、声でツッコミを入れてみる（2分ほど）</small></p>
-      <button type="button" id="koeOpen" class="btn primary small">試す</button>
-    </div>
+    <div id="todokeBox" class="todoke" hidden></div>
     <label for="text" class="label">読み上げる文章</label>
     <textarea id="text" spellcheck="false" placeholder="ここに文章を貼り付けてください。字数の上限はありません。"></textarea>
     <div class="tags" role="group" aria-label="表現の指示を入れる">
@@ -452,6 +458,10 @@ input, select, textarea {
       <span id="offlineText"></span>
       <button type="button" id="offlineBtn" class="btn ghost small"></button>
     </div>
+    <div id="memoLine" class="offline" hidden>
+      <span id="memoLineText"></span>
+      <button type="button" id="memoLineOpen" class="btn ghost small">一覧</button>
+    </div>
     <p id="upNextBar" class="upnext" hidden></p>
     <ol id="chunkList" class="chunks"></ol>
   </section>
@@ -490,40 +500,14 @@ input, select, textarea {
     <p id="marksEmpty" class="hist-empty" hidden>まだブックマークはありません。<br>再生画面のしおりのマークを押すと、聞いている話がここに残ります。</p>
     <ul id="marksList" class="hist"></ul>
   </section>
-
-  <section id="koeView" hidden>
-    <div class="read-head">
-      <button type="button" id="koeBack" class="btn ghost small">戻る</button>
-      <h1>声のメモのお試し</h1>
-      <span aria-hidden="true"></span>
-    </div>
-    <div id="koeIntro">
-      <p class="koe-lead">先にイヤホンをつけてください。ワイヤレスで大丈夫です。</p>
-      <p class="koe-lead">はじめに、短い文で「音合わせ」をします。そのあと45秒ほどの朗読が流れるので、聴きながら、ツッコミを2〜3回、声で入れてください。しゃべるときに、ボタンは押さなくて大丈夫です。</p>
-      <p class="koe-eg">「いまのところ、もっと短くして」<br>「ここ、もっと怖くして」</p>
-      <p class="hint">「マイクを使ってよいか」と聞かれたら「許可」を押してください。声は自分のMacにだけ送って、Macの中で文字にします。料金はかかりません。</p>
-    </div>
-    <div id="koeRun" hidden>
-      <div class="koe-now">
-        <p id="koeState" class="koe-state" role="status"></p>
-        <div id="koeMeter" class="meter koe-level" aria-hidden="true"><div id="koeLevel"></div></div>
-        <p id="koeMic" class="hint"></p>
-      </div>
-      <div id="koeAsk" hidden></div>
-      <ol id="koeLines" class="koe-lines"></ol>
-      <button type="button" id="koeStop" class="btn ghost small">やめる</button>
-    </div>
-    <p id="koeSent" class="hint" role="status"></p>
-    <div id="koeStartRow" class="actions">
-      <button type="button" id="koeEar" class="btn primary" disabled>イヤホンで始める</button>
-      <button type="button" id="koeSp" class="btn ghost" disabled>スピーカーで始める</button>
-    </div>
-    <p id="koeMac" class="hint" role="status"></p>
-    <p id="koeCredit" class="hint"></p>
-  </section>
 </main>
 
 <div id="player" class="player" hidden>
+  <div id="memoBar" class="memo-bar" hidden>
+    <div id="memoMeter" class="meter memo-level" aria-hidden="true"><div id="memoLevel"></div></div>
+    <p id="memoState" role="status"></p>
+    <button type="button" id="memoOpen" class="btn ghost small">一覧</button>
+  </div>
   <div id="seek" class="seek" role="slider" tabindex="0" aria-label="再生位置" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
     <div class="progress"><div id="progressFill"></div></div>
     <div id="seekThumb" class="thumb"></div>
@@ -552,6 +536,7 @@ input, select, textarea {
         </select>
       </span>
       <button type="button" id="rateBtn" class="rate" aria-label="再生速度">0.9×</button>
+      <button type="button" id="memoBtn" class="rate memo-btn" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>声のメモ</button>
     </div>
   </div>
   <div class="controls">
@@ -784,6 +769,21 @@ input, select, textarea {
   </div>
 </dialog>
 
+<dialog id="memoDlg" aria-labelledby="memoTitle">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="memoTitle">声のメモ</h2>
+      <button type="button" id="memoClose" class="btn ghost small">閉じる</button>
+    </div>
+    <p id="memoInfo" class="hint"></p>
+    <ol id="memoList" class="memo-list"></ol>
+    <div id="memoAct" class="group">
+      <p class="hint">台本を直してほしくなったら、Claudeのチャットで「メモを直して」と送ってください。直した台本が、よみこえに届きます。元の台本は、そのまま残ります。</p>
+      <div class="actions"><button type="button" id="memoCopy" class="btn ghost small">メモをコピー</button></div>
+    </div>
+  </div>
+</dialog>
+
 <dialog id="exportDlg" aria-labelledby="expTitle">
   <div class="sheet">
     <div class="sheet-head">
@@ -802,7 +802,7 @@ input, select, textarea {
 </dialog>
 
 <audio id="audio" preload="auto" playsinline></audio>
-<audio id="koeAudio" preload="auto" playsinline></audio>
+<audio id="memoAudio" preload="auto" playsinline></audio>
 
 <script>
 'use strict';
@@ -1133,7 +1133,7 @@ async function trimCache(force = false) {
 }
 const audioType = (buf) => (new Uint8Array(buf, 0, 4).join() === '82,73,70,70' ? 'audio/wav' : 'audio/mpeg');
 const toBlob = (buf) => new Blob([buf], { type: audioType(buf) });
-const cacheClear = () => { wavKeys.clear(); saveWavKeys(); subKeys.clear(); saveSubKeys(); return Promise.all(['audio', 'docs', 'texts'].map((name) => idbStore(name, 'readwrite', (s) => s.clear()))).then(refreshSaved); };
+const cacheClear = () => { MEMO.recs.clear(); MEMO.todoke = []; for (const k of ['memoN', 'memoDirty', 'memoWait']) store.set(k, k === 'memoN' ? {} : []); wavKeys.clear(); saveWavKeys(); subKeys.clear(); saveSubKeys(); return Promise.all(['audio', 'docs', 'texts'].map((name) => idbStore(name, 'readwrite', (s) => s.clear()))).then(refreshSaved); };
 const cacheKeys = async () => new Set((await idb('readonly', (s) => s.getAllKeys())) || []);
 async function cacheSize() {
   const db = await openDb();
@@ -2392,13 +2392,13 @@ const sessionSig = (text, dict, filter) => hash(text + '\u0000' + dict + '\u0000
 
 /* ---------- 画面 ---------- */
 let lastView = 'edit';
-const KOE = { run: null, sample: null, url: '' }; // 声のメモのお試し（下の「声のメモのお試し」の所で使う）
+// 声のメモ（下の「声のメモ」の所で使う）。on：スイッチ／run：いま動いているマイク／rest：マイクを休ませている／recs：文章ごとのメモの記録
+const MEMO = { on: false, run: null, rest: false, away: false, sp: false, busy: 0, fails: 0, leaks: 0, say: '', sayTill: 0, idleAt: 0, warmAt: 0, timer: 0, light: null, dark: false, earWait: false, pos: [], doc: null, recs: new Map(), hold: new Map(), marked: [], syncT: 0, syncing: false, retrying: false, url: '', todoke: [], todokeAt: 0 };
 function showView(name) {
-  if (name !== 'koe' && KOE.run) koeFinish(KOE.run, '画面を移った');
   // 入力欄が出たまま画面を切りかえると、iPhoneの画面の高さが縮んだまま戻らないことがあるので、先にキーボードを閉じる
   const a = document.activeElement;
   if (a && a !== document.body && !$(`#${name}View`).contains(a)) a.blur?.();
-  for (const v of ['edit', 'read', 'history', 'marks', 'koe']) $(`#${v}View`).hidden = v !== name;
+  for (const v of ['edit', 'read', 'history', 'marks']) $(`#${v}View`).hidden = v !== name;
   if (name === 'edit' || name === 'read') lastView = name;
   if (name === 'read') setTimeout(() => setNow(R.idx, true), 0);
   else if (name === 'edit') scheduleEstimate();
@@ -2566,11 +2566,13 @@ function renderChunks() {
     const p = list.children[ep.chunk]?.children[ep.para];
     if (p) { p.classList.add('ep-title'); p.dataset.ep = `第${k + 1}話`; }
   });
+  MEMO.marked = [];
   markParas();
+  memoShow();
 }
 $('#chunkList').addEventListener('click', (e) => {
   const li = e.target.closest('.chunk');
-  if (!li || getSelection().toString()) return;
+  if (!li || e.target.closest('.memo') || getSelection().toString()) return;
   playIndex([...li.parentNode.children].indexOf(li));
 });
 let userScrollAt = 0;
@@ -2846,6 +2848,7 @@ function trimUrls() {
 
 async function playIndex(i, offset = 0, frac = 0, play = true) {
   if (i < 0 || i >= R.chunks.length) return;
+  if (play && memoWake(() => playIndex(i, offset, frac, play))) return; // 声のメモのマイクが休んでいたら、起こしてから鳴らす
   const token = ++R.token, again = R.waiting && R.idx === i;
   R.gap = null;
   R.idx = i;
@@ -3135,8 +3138,7 @@ $('#rateBtn').addEventListener('click', () => {
 });
 if ('mediaSession' in navigator) {
   const handlers = { play: () => { plog('ロック画面などの「再生」'); if (!R.wantPlay) togglePlay(); }, pause: () => { plog('ロック画面などの「一時停止」'); if (R.wantPlay || R.gap) togglePlay(); else stopKeepByUser(); }, previoustrack: () => { plog('ロック画面などの「前へ」'); prev(); }, nexttrack: () => { plog('ロック画面などの「次へ」'); next(); } };
-  // 声のメモのお試しのあいだは、耳元のボタンで、聞きかけの話が鳴り出さないようにする
-  for (const [action, fn] of Object.entries(handlers)) { try { navigator.mediaSession.setActionHandler(action, () => { if (KOE.run) koeLog(KOE.run, `耳元などのボタン（${action}）`); else fn(); }); } catch {} }
+  for (const [action, fn] of Object.entries(handlers)) { try { navigator.mediaSession.setActionHandler(action, fn); } catch {} }
 }
 
 /* ---------- 続けて次の話へ ---------- */
@@ -3657,11 +3659,13 @@ $('#elModel').addEventListener('change', (e) => { settings.elModel = e.target.va
 $('#elGap').addEventListener('change', (e) => { settings.elGap = Number(e.target.value); saveSettings(); });
 $('#resetUsage').addEventListener('click', () => { store.set('usage', { month: monthKey(), xai: 0, gemini: 0, el: 0, ms: 0 }); renderUsage(); });
 $('#clearCache').addEventListener('click', async () => {
-  if (!confirm('保存した音声と履歴（ブックマークも）をすべて削除しますか？もう一度聞くときは、また料金がかかります。')) return;
+  if (!confirm('保存した音声と履歴（ブックマークと声のメモも）をすべて削除しますか？もう一度聞くときは、また料金がかかります。')) return;
   await cacheClear();
   dropMarks();
   R.doc = null;
   renderCache();
+  renderTodoke();
+  memoRender();
 });
 
 function renderUsage() {
@@ -4355,8 +4359,8 @@ setInterval(() => { if (!saver.job || saver.paused) return; const m = document.q
 $('#queueDoneClear').addEventListener('click', () => { saver.done = []; store.set('saveDone', []); renderQueue(); });
 $('#queueList').addEventListener('click', (e) => { const id = e.target.closest('[data-id]')?.dataset.id; if (id) stopSaving(id); });
 $('#queueResume').addEventListener('click', resumeSaver);
-// 貼り付けた話を、聞いている話や書き出しはそのままで履歴に入れ、待ちの列の最後に足す
-async function queueText(text) {
+// 文章を履歴に入れる（同じ文章を同じ声で読んだ履歴があれば、それを使う）
+async function docFor(text, title = '') {
   let doc = await findDoc(text);
   if (!doc) {
     const profile = curProfile(), dict = settings.dict, filter = readFilterFor(text);
@@ -4364,12 +4368,18 @@ async function queueText(text) {
     if (!chunks.length) return null;
     const now = Date.now();
     doc = {
-      id: docIdOf(text, profile, dict, filter), title: titleOf(text, filter, chunks), profile, dict, filter, chars: chunks.reduce((a, c) => a + c.chars, 0), n: chunks.length,
+      id: docIdOf(text, profile, dict, filter), title: title || titleOf(text, filter, chunks), profile, dict, filter, chars: chunks.reduce((a, c) => a + c.chars, 0), n: chunks.length,
       keys: chunks.map((c) => keyFor(c.speech, profile)), createdAt: now, updatedAt: now, pos: { i: 0, t: 0, done: false },
     };
     await docPut(doc);
     await idbStore('texts', 'readwrite', (s) => s.put(text, doc.id));
   }
+  return doc;
+}
+// 貼り付けた話を、聞いている話や書き出しはそのままで履歴に入れ、待ちの列の最後に足す
+async function queueText(text, title = '') {
+  const doc = await docFor(text, title);
+  if (!doc) return null;
   addUpNext(doc.id);
   const have = await cacheKeys();
   if (doc.keys.every((k) => have.has(k))) return { doc, saved: true };
@@ -4390,13 +4400,16 @@ $('#queueBtn').addEventListener('click', async () => {
   // 次の話をすぐ貼り付けられるよう、欄を空にする（文章は履歴に残っている）
   textEl.value = '';
   textEl.dispatchEvent(new Event('input'));
+  queueSaid(r);
+});
+function queueSaid(r) {
   // 聞いている話があれば、その話が終わったら続けて流れる
   const after = settings.autoNext && R.chunks.length && R.doc?.id !== r.doc.id ? '聞いている話のあとに、続けて流れます。' : '';
   showNotice(r.saved ? `「${r.doc.title}」は、もう端末に保存してあります。${after || '履歴から聞けます。'}`
     : r.mac === 'ok' ? `「${r.doc.title}」をMacに頼みました。画面を消しても、よみこえを閉じても、Macが作っておきます。次に開いたときに受け取ります。${after}`
     : r.mac === 'fail' ? `Macにつながらなかったので、「${r.doc.title}」はこのiPhoneで作ります。${after}`
     : !r.ahead ? `「${r.doc.title}」を作り始めました。${after || 'できたら履歴から聞けます。'}` : `「${r.doc.title}」を順番待ちに入れました。前の${r.ahead}話ができたら、続けて作ります。${after}`);
-});
+}
 /* ---------- Macで作る（2026-11-25） ---------- */
 // iPhoneは、画面を消すとWebアプリを休ませるので、順番待ちの話は、いつも電源の入っているMacに作ってもらう。
 // Macでは「受け付け係」（Mac作り場/server.py）と、画面なしのChromeで動く、このアプリの「作る係」（?worker=1）が動いている。
@@ -4539,7 +4552,7 @@ async function macPing() {
   } catch (e) { el.textContent = `Macにつながりません（${e.name === 'AbortError' ? '返事がない' : e.message}）`; vvSay('いまはMacにつながりません'); }
 }
 $('#macOn').addEventListener('change', (e) => { settings.macOn = e.target.checked; saveSettings(); macPing(); renderSaving(); });
-$('#macLink').addEventListener('change', (e) => { settings.macLink = e.target.value.trim(); saveSettings(); clearSubOut('vv'); macPing(); renderKoeCard(); });
+$('#macLink').addEventListener('change', (e) => { settings.macLink = e.target.value.trim(); saveSettings(); clearSubOut('vv'); macPing(); memoMode(); });
 
 /* ---------- Macの作る係（?worker=1。画面なしのChromeで動かす） ---------- */
 // 受け付け係から、iPhoneの設定と、まだ声がそろっていない話を受け取り、ふつうの順番待ちと同じように作って、できた声を受け付け係に渡す
@@ -4817,7 +4830,7 @@ function markParas() {
   for (const p of list.querySelectorAll('p[data-mark]')) delete p.dataset.mark;
   for (const m of marks) {
     if (m.doc !== R.docId) continue;
-    const ep = R.episodes[m.ep], p = ep ? list.children[ep.chunk]?.children[ep.para] : list.children[0]?.children[0];
+    const ep = R.episodes[m.ep], p = ep ? paraOf(ep.chunk, ep.para) : paraOf(0, 0);
     if (p) p.dataset.mark = '';
   }
 }
@@ -5090,48 +5103,56 @@ async function plogText() {
 }
 $('#plogCopy').addEventListener('click', (e) => copyRaw(e.currentTarget, plogText()));
 
-/* ---------- 声のメモのお試し（2026-12-25） ---------- */
-// 聴きながら声でツッコミを入れると、そのとき聴いていた文の下に、文字のメモが残る形を、短い朗読で確かめる（iPhoneのマイクの様子を見るため）。
-// マイクの音のうち、声の入った所だけを切り出してMacへ送り、Macの中で文字にする（/api/hear・無料）。流す朗読も、Macから受け取る（/api/koe）。
-// 何が起きたか（マイクの種類・音の大きさ・止まった所など）と録れた声は、/api/koe でMacの中にしまい、あとで調べる
-const koeEl = $('#koeAudio');
-const koeLog = (run, m) => { run.log.push(`${((performance.now() - run.t0) / 1000).toFixed(1)} ${m}`); };
-const koeSay = (t) => { $('#koeState').textContent = t; };
-const koePost = (path, obj, ms) => macFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(obj) }, ms);
-const koeWhy = (e) => (e.name === 'AbortError' ? '返事がない' : e.name === 'TypeError' ? '通信できない' : e.message);
-function renderKoeCard() { $('#koeCard').hidden = WORKER_MODE || !macParts(); }
+/* ---------- 声のメモ（2026-12-25） ---------- */
+// 聴きながら声でツッコミを入れると、そのとき聴いていた文の下に、文字のメモが残る。再生画面の「声のメモ」を入れたときだけマイクを使う。
+// マイクの音のうち、声の入った所だけを切り出して自分のMacへ送り、Macの中で文字にする（/api/hear・無料）。直前に流れていた朗読も
+// 12秒ほど一緒に送り、台本のどこを聴いていたかをMacで確かめる。
+// メモは、この端末（texts の倉庫の「memo:文章の印」）とMac（/api/memo）の両方にしまう。台本を直すのはClaudeとのチャット。
+// 直した台本はMacから届き（/api/todoke）、入力画面のいちばん上に出る。元の台本はそのまま残る
+const memoEl = $('#memoAudio');
+const MEMO_REST = 120000, MEMO_LONG = 12; // 止めたまま2分でマイクを休ませる／場所を確かめるために送る朗読の長さ（秒）
+const MEMO_MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>', MEMO_OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const memoMac = () => !WORKER_MODE && !!macParts();
+const memoLog = (m) => plog(`声のメモ：${m}${visMark()}`);
+const memoPost = (path, obj, ms) => macFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(obj) }, ms);
+const memoId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7).padEnd(5, '0')}`;
+function devId() { let d = store.get('devId', ''); if (!d) store.set('devId', d = hash(`${Date.now()}|${Math.random()}`)); return d; }
+function memoSay(t, ms = 6000) { MEMO.say = t; MEMO.sayTill = Date.now() + ms; memoBar(); }
 
-// 声の入った所を見つける。0.02秒ごとの音の大きさ（dB）が、まわりの静かさより10dB以上大きいのが続いたら「声」、1.1秒静かなら「終わり」。
-// leaky（スピーカー）のときは、はじめの3.5秒で、朗読がマイクに回りこむ大きさを覚えて、それより大きいものだけを声とみなす
-function koeVad(rate, leaky, base, onStart, onEnd) {
+// ---- 音の道具 ----
+// 声の入った所を見つける。0.02秒ごとの音の大きさ（dB）が、まわりの静かさより10dB以上大きいのが続いたら「声」、1.4秒静かなら「終わり」。
+// leaky（スピーカー）のときは、朗読がマイクに回りこむ大きさを、はじめに流れた3.5秒で覚えて、それより大きいものだけを声とみなす
+function memoVad(rate, leaky, base, onStart, onEnd) {
   const f = Math.round(rate * 0.02), a = Math.exp(-2 * Math.PI * 120 / rate); // 120Hzより低い、ゴーという音は数えない
-  const v = { on: false, lv: -100, th: -58, floor: -100, leak: -100 }, hist = [], leak = [], hits = [];
-  let n = 0, k = 0, sum = 0, px = 0, py = 0, from = 0, quiet = 0, act = 0, done = base;
+  const v = { on: false, lv: -100, th: -58, floor: -100, leak: -100 }, leak = [], hits = [];
+  let hist = [], n = 0, k = 0, sum = 0, px = 0, py = 0, from = 0, quiet = 0, act = 0, done = base;
   const rank = (xs, q) => { const t = [...xs].sort((x, y) => x - y); return t[Math.min(t.length - 1, Math.floor(t.length * q))]; };
   const at = (i) => base + Math.max(0, i) * f;
   const end = (i) => {
     v.on = false;
     hits.length = 0;
-    const s = Math.max(done, at(from - 25)), e = at(i + 15); // 前に0.5秒、後ろに0.3秒の余裕を付ける
+    const s = Math.max(done, at(from - 35)), e = at(i + 15); // 前に0.7秒、後ろに0.3秒の余裕を付ける
     if (act >= 10) done = e;
-    onEnd(s, e, at(from), act >= 10);
+    onEnd(s, e, act >= 10);
   };
   const frame = (db) => {
     n++;
     v.lv = db;
-    if (leaky && n <= 175) { leak.push(db); if (n === 175) v.leak = rank(leak, 0.95); }
-    if (v.on) {
-      if (db > v.th - 4) { quiet = 0; act++; } else quiet++;
-      if (quiet >= 55 || n - from > 1250) end(n - quiet);
-      return;
-    }
     hist.push(db);
     if (hist.length > 250) hist.shift();
-    v.floor = rank(hist, 0.2);
-    v.th = Math.max(v.floor + 10, -58, v.leak + 4);
+    const loud = leaky && R.wantPlay && !audio.paused;
+    if (loud && leak.length < 175) { leak.push(db); if (leak.length === 175) v.leak = rank(leak, 0.95); return; }
+    if (v.on) {
+      if (db > v.th - 4) { quiet = 0; act++; } else quiet++;
+      // 25秒続いたら、いったん区切る（まわりがうるさくなっただけのときは、次から、その音を静かさとみなす）
+      if (quiet >= 70) end(n - quiet); else if (n - from > 1250) { end(n); v.floor = rank(hist, 0.2); }
+      return;
+    }
+    if (n % 5 === 0 || hist.length < 50) v.floor = rank(hist, 0.2);
+    v.th = Math.max(v.floor + 10, -62, loud ? v.leak + 4 : -100);
     hits.push(db > v.th);
     if (hits.length > 8) hits.shift();
-    if (n > (leaky ? 175 : 25) && hits.filter(Boolean).length >= 5) { v.on = true; from = n - 8; quiet = 0; act = 5; onStart(at(from)); }
+    if (n > 25 && hits.filter(Boolean).length >= 5) { v.on = true; from = n - 8; quiet = 0; act = 5; onStart(at(from)); }
   };
   v.push = (x) => {
     for (let i = 0; i < x.length; i++) {
@@ -5146,7 +5167,7 @@ function koeVad(rate, leaky, base, onStart, onEnd) {
   return v;
 }
 // 文字にする係に合わせて、16kHzに落とす（高い音を削ってから間引く）
-function koeTo16k(x, rate) {
+function memoTo16k(x, rate) {
   if (rate === 16000) return x;
   const r = rate / 16000, half = Math.max(8, Math.ceil(r * 8)), fc = Math.min(0.5, 0.5 / r) * 0.92, out = new Float32Array(Math.floor(x.length / r));
   for (let i = 0; i < out.length; i++) {
@@ -5161,7 +5182,7 @@ function koeTo16k(x, rate) {
   }
   return out;
 }
-function koeWav(x) {
+function memoWav(x) {
   const buf = new ArrayBuffer(44 + x.length * 2), v = new DataView(buf), w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
   w(0, 'RIFF'); v.setUint32(4, 36 + x.length * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
   v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
@@ -5170,24 +5191,14 @@ function koeWav(x) {
   for (let i = 0; i < x.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x[i])) * 32767, true);
   return buf;
 }
-function koeB64(buf) {
+function memoB64(buf) {
   const u = new Uint8Array(buf);
   let s = '';
   for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768));
   return btoa(s);
 }
-// 録れた音の a〜b を取り出す
-function koeCut(run, a = 0, b = run.n) {
-  const end = Math.min(b, run.n), out = new Float32Array(Math.max(0, end - a));
-  let p = 0;
-  for (const x of run.raw) {
-    if (p + x.length > a && p < end) { const i = Math.max(0, a - p), j = Math.min(x.length, end - p); out.set(x.subarray(i, j), p + i - a); }
-    p += x.length;
-  }
-  return out;
-}
 // 時間切れを付けて待つ。時間切れのあとに届いたものは late で片づける
-function koeWithin(p, ms, what, late = () => {}) {
+function memoWithin(p, ms, what, late = () => {}) {
   return new Promise((ok, ng) => {
     let over = false;
     const t = setTimeout(() => { over = true; ng(Object.assign(new Error(`${what}が${ms / 1000}秒たっても始まらない`), { name: 'Timeout' })); }, ms);
@@ -5195,397 +5206,745 @@ function koeWithin(p, ms, what, late = () => {}) {
   });
 }
 
-// 画面を開いたとき：流す朗読を受け取り、文字にする係を起こしておく
-async function koePrepare() {
-  const el = $('#koeMac'), lock = (on) => { for (const id of ['#koeEar', '#koeSp']) $(id).disabled = on; };
-  lock(true);
-  el.textContent = 'Macの用意をしています…';
-  try {
-    if (!KOE.sample) {
-      const j = await macFetch('/api/koe');
-      if (!j.ok) throw new Error(j.status === 401 ? '合言葉が違います' : `Macの返事 ${j.status}`);
-      const sample = await j.json(), v = await macFetch('/api/koe/voice', {}, 60000);
-      if (!v.ok) throw new Error(`Macの返事 ${v.status}`);
-      KOE.url = URL.createObjectURL(await v.blob());
-      KOE.sample = sample;
-      $('#koeCredit').textContent = sample.credit || '';
-    }
-    const h = await koePost('/api/hear', { warm: 1 }, 60000);
-    if (!h.ok) throw new Error((await h.json().catch(() => ({}))).error || `Macの返事 ${h.status}`);
-    el.textContent = '';
-    lock(false);
-  } catch (e) {
-    plog(`声のメモのお試し：Macの用意ができない（${e.message}）`);
-    el.textContent = `いまはMacとつながらないので試せません（${koeWhy(e)}）。少し待ってから「戻る」を押して、もう一度「試す」を押してください。`;
-  }
-}
-function koeOpen() {
-  if (R.wantPlay || R.gap) togglePlay(); // 聞いている話は止めておく
-  $('#koeIntro').hidden = false;
-  $('#koeRun').hidden = true;
-  $('#koeStartRow').hidden = false;
-  $('#koeSent').textContent = '';
-  showView('koe');
-  koePrepare();
-}
-
-// マイクの開き方。ワイヤレスのイヤホンでは、マイクを使い始めると、音がこもる・iPhoneのスピーカーから出てしまう、という報告があり、
-// 機種やiOSで変わる（WebKit 282939・311451）。上から順に試して、いつもどおりに聞こえるものを選ぶ
-const koeIsPhone = (t) => /iPhone|iPad|内蔵|built-?in/i.test(t || '');
-const KOE_WAYS = {
-  ear: [
-    { id: 'iPhoneのマイク', pick: (d) => koeIsPhone(d.label) },
-    { id: 'おまかせ・録音の形', type: 'play-and-record' },
-    { id: 'イヤホンのマイク', pick: (d) => !koeIsPhone(d.label), must: true, type: 'play-and-record' },
-    { id: 'おまかせ' },
-  ],
-  sp: [{ id: 'スピーカー', ec: true }],
-};
-const koeSess = () => (navigator.audioSession ? `${navigator.audioSession.type}/${navigator.audioSession.state || '?'}` : 'なし');
-const koeDrop = (s) => s?.getTracks().forEach((t) => t.stop());
-// マイクを開いて、音の受け口をつなぐ。前に試したのと同じ形になったときや、その形にできないときは false
-async function koeMicOpen(run, way, again = false) {
-  const log = (m) => koeLog(run, m), md = navigator.mediaDevices;
-  const ask = (x = {}) => (md?.getUserMedia ? md.getUserMedia({ audio: { echoCancellation: !!way.ec, noiseSuppression: !!way.ec, autoGainControl: !!way.ec, ...x } }) : Promise.reject(new DOMException('マイクの仕組みがない', 'NotSupportedError')));
-  let s = await koeWithin(ask(), 45000, 'マイク', koeDrop);
-  if (run.over) { koeDrop(s); return false; }
-  try { run.mics = (await md.enumerateDevices()).filter((d) => d.kind === 'audioinput').map((d) => ({ id: d.deviceId, label: d.label })); } catch { run.mics ||= []; }
-  if (way.pick) {
-    const d = run.mics.find((x) => x.id && x.id !== 'default' && way.pick(x));
-    let got = !!d && d.id === s.getAudioTracks()[0].getSettings?.().deviceId;
-    if (d && !got) {
-      try { const t = await koeWithin(ask({ deviceId: { exact: d.id } }), 10000, '選んだマイク', koeDrop); koeDrop(s); s = t; got = true; } catch (e) { log(`「${d.label}」を選べなかった（${e.name}）`); }
-    }
-    if (!got && way.must) { koeDrop(s); log(`${way.id}：選べないので飛ばす`); return false; }
-  }
+// ---- マイク ----
+// ワイヤレスのイヤホンのマイクを使うと、朗読の音がこもるので、iPhone（Mac）本体のマイクを選ぶ（2026-12-25 のお試しで、音はいつもどおりだった）
+const memoOwnMic = (t) => /iPhone|iPad|MacBook|内蔵|built-?in/i.test(t || '');
+const memoDrop = (s) => s?.getTracks().forEach((t) => t.stop());
+const memoInputs = async () => (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
+// イヤホンが付いているか（選べるマイクが2つ以上あるか）
+const memoEar = () => memoInputs().then((m) => m.length > 1, () => false);
+async function memoMicOpen(run) {
+  const md = navigator.mediaDevices, ec = MEMO.sp;
+  const ask = (x = {}) => (md?.getUserMedia ? md.getUserMedia({ audio: { echoCancellation: ec, noiseSuppression: ec, autoGainControl: ec, ...x } }) : Promise.reject(new DOMException('マイクの仕組みがない', 'NotSupportedError')));
+  let s = await memoWithin(ask(), 60000, 'マイク', memoDrop), mics = [];
+  if (run.over) { memoDrop(s); return; }
   run.stream = s;
-  const track = s.getAudioTracks()[0], set = track.getSettings?.() || {}, key = `${track.label}|${way.type || ''}|${!!way.ec}`;
-  if (run.tried.has(key) && !again) { koeMicClose(run); log(`${way.id}：もう試した形と同じなので飛ばす`); return false; }
-  run.tried.add(key);
-  run.mic = { label: track.label, set: Object.fromEntries(['sampleRate', 'sampleSize', 'channelCount', 'echoCancellation', 'noiseSuppression', 'autoGainControl', 'latency'].filter((k) => k in set).map((k) => [k, set[k]])) };
-  for (const ev of ['mute', 'unmute', 'ended']) track.addEventListener(ev, () => log(`マイク：${ev}${visMark()}`));
-  if (way.type && navigator.audioSession) { try { navigator.audioSession.type = way.type; } catch (e) { log(`音の係を${way.type}にできない（${e.name}）`); } }
+  try { mics = await memoInputs(); } catch { /* 数えられない */ }
+  if (run.over) return;
+  if (mics.length < 2 && !ec) throw Object.assign(new Error('イヤホンが見つからない'), { name: 'NoEar' });
+  const own = mics.find((d) => d.deviceId && memoOwnMic(d.label));
+  if (own && own.deviceId !== s.getAudioTracks()[0].getSettings?.().deviceId) {
+    try {
+      const t = await memoWithin(ask({ deviceId: { exact: own.deviceId } }), 10000, '選んだマイク', memoDrop);
+      memoDrop(s);
+      if (run.over) { memoDrop(t); return; }
+      run.stream = s = t;
+    } catch (e) { memoLog(`本体のマイクを選べなかった（${e.name}）`); }
+  }
+  const track = s.getAudioTracks()[0];
+  track.addEventListener('ended', () => { run.ended = true; });
+  for (const ev of ['mute', 'unmute']) track.addEventListener(ev, () => { if (!run.over) memoLog(`マイクが${ev === 'mute' ? '止められた' : '戻った'}`); });
   // マイクが始まると音の出口の形が変わることがあるので、音の受け口は、そのあとで作る
   const ctx = run.ctx = new (window.AudioContext || window.webkitAudioContext)();
-  if (ctx.state !== 'running') await Promise.race([ctx.resume(), sleep(2000)]);
-  if (run.over) { koeMicClose(run); return false; }
+  if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), sleep(2000)]);
+  if (run.over) return;
   run.rate = ctx.sampleRate;
-  ctx.addEventListener('statechange', () => { if (ctx === run.ctx) log(`音の受け口：${ctx.state}${visMark()}`); });
-  const src = ctx.createMediaStreamSource(s), mute = ctx.createGain(), feed = (x) => { if (ctx === run.ctx) koeFeed(run, x); };
+  const src = ctx.createMediaStreamSource(s), mute = ctx.createGain(), feed = (x) => { if (!run.over) memoFeed(run, x); };
   mute.gain.value = 0; // マイクの音は、耳には流さない
   let node;
   try {
-    const code = "registerProcessor('koe',class extends AudioWorkletProcessor{constructor(){super();this.b=[];this.n=0}process(i){const c=i[0]&&i[0][0];if(c&&c.length){this.b.push(c.slice());this.n+=c.length;if(this.n>=2048){const o=new Float32Array(this.n);let p=0;for(const x of this.b){o.set(x,p);p+=x.length}this.b=[];this.n=0;this.port.postMessage(o,[o.buffer])}}return true}})";
+    const code = "registerProcessor('memo',class extends AudioWorkletProcessor{constructor(){super();this.b=[];this.n=0}process(i){const c=i[0]&&i[0][0];if(c&&c.length){this.b.push(c.slice());this.n+=c.length;if(this.n>=2048){const o=new Float32Array(this.n);let p=0;for(const x of this.b){o.set(x,p);p+=x.length}this.b=[];this.n=0;this.port.postMessage(o,[o.buffer])}}return true}})";
     const u = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
-    await koeWithin(ctx.audioWorklet.addModule(u), 5000, '音の受け口');
+    await memoWithin(ctx.audioWorklet.addModule(u), 5000, '音の受け口');
     URL.revokeObjectURL(u);
-    node = new AudioWorkletNode(ctx, 'koe', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit' });
+    node = new AudioWorkletNode(ctx, 'memo', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit' });
     node.port.onmessage = (e) => feed(e.data);
   } catch (e) {
-    log(`新しい受け口が使えないので、前からある形にする（${e.name}：${e.message}）`);
+    if (run.over) return;
+    memoLog(`新しい受け口が使えないので、前からある形にする（${e.name}）`);
     node = ctx.createScriptProcessor(2048, 1, 1);
-    node.onaudioprocess = (e) => feed(e.inputBuffer.getChannelData(0).slice());
+    node.onaudioprocess = (e2) => feed(e2.inputBuffer.getChannelData(0).slice());
   }
-  if (run.over) { koeMicClose(run); return false; }
+  if (run.over) return;
+  run.nodes = [src, node, mute];
   src.connect(node);
   node.connect(mute);
   mute.connect(ctx.destination);
-  run.nodes = [src, node, mute];
-  run.n = run.peak = 0;
-  log(`${way.id}：マイクが始まった（${track.label || '名前なし'}・選べるマイク${run.mics.length}個・${ctx.sampleRate}Hz・${ctx.state}）音の係 ${koeSess()}`);
-  $('#koeMic').textContent = track.label ? `使っているマイク：${track.label}` : '';
   await sleep(900); // イヤホンが、マイクを使う形に切りかわるのを待つ
-  if (!run.over && ctx.state !== 'running') { log(`音の受け口が止まっているので起こす（${ctx.state}）`); await Promise.race([ctx.resume().catch(() => {}), sleep(2000)]); }
-  return !run.over;
+  if (run.over) return;
+  if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), sleep(2000)]);
+  if (run.over) return;
+  run.vad = memoVad(run.rate, MEMO.sp, run.n, (n) => { run.where = memoWhere(n); $('#memoMeter').classList.add('voice'); memoBar(); }, (a, b, ok) => {
+    const w = run.where;
+    run.where = null;
+    $('#memoMeter').classList.remove('voice');
+    if (ok && w) memoHeard(run, a, b, w);
+    memoBar();
+  });
+  run.ready = run.feedAt = run.soundAt = MEMO.idleAt = performance.now();
+  memoLog(`マイクが始まった（${memoOwnMic(track.label) ? '本体のマイク' : 'ほかのマイク'}・選べるマイク${mics.length}個・${run.rate}Hz${MEMO.sp ? '・スピーカー' : ''}）`);
 }
-function koeMicClose(run) {
-  const ctx = run.ctx;
-  run.ctx = null;
+// マイクの音が届くたび（0.05秒ほどごと）。新しい45秒分だけ持っておく
+function memoFeed(run, x) {
+  const now = performance.now();
+  run.feedAt = now;
+  run.raw.push(x);
+  run.n += x.length;
+  while (run.n - run.from - run.raw[0].length > run.rate * 45) run.from += run.raw.shift().length;
+  for (let i = 0; i < x.length; i += 8) if (x[i]) { run.soundAt = now; break; }
+  // いま流れている朗読の場所を控える（声が入った時刻から、そのとき聴いていた所をたどるため）
+  if (R.chunks.length && audio.currentTime > 0 && audio.currentSrc && audio.currentSrc === R.urls.get(R.idx)) {
+    const l = MEMO.pos[MEMO.pos.length - 1], t = audio.currentTime;
+    if (!l || l.run !== run || l.i !== R.idx || l.d.ctrl !== R.ctrl || Math.abs(l.t - t) > 0.08) {
+      MEMO.pos.push({ run, n: run.n, d: memoDoc(), i: R.idx, t, dur: audio.duration || 0 });
+      if (MEMO.pos.length > 900) MEMO.pos.splice(0, 300);
+    }
+  }
+  if (!run.vad || !memoEl.paused) return; // メモの声を聞き直しているあいだは、聞き取らない
+  run.vad.push(x);
+  $('#memoLevel').style.width = `${Math.max(0, Math.min(100, (run.vad.lv + 72) * 1.7)).toFixed(0)}%`;
+}
+function memoCut(run, a, b) {
+  const out = new Float32Array(Math.max(0, Math.min(b, run.n) - a));
+  let p = run.from;
+  for (const x of run.raw) {
+    if (p + x.length > a && p < a + out.length) { const i = Math.max(0, a - p), j = Math.min(x.length, a + out.length - p); out.set(x.subarray(i, j), p + i - a); }
+    p += x.length;
+  }
+  return out;
+}
+function memoMicClose() {
+  const run = MEMO.run;
+  if (!run) return;
+  if (run.vad && !run.over) run.vad.flush();
+  run.over = true;
+  MEMO.run = null;
   run.nodes?.forEach((x) => { try { x.disconnect(); } catch { /* もう外れている */ } });
-  run.nodes = null;
-  koeDrop(run.stream);
-  run.stream = null;
-  ctx?.close().catch(() => {});
+  memoDrop(run.stream);
+  run.ctx?.close().catch(() => {});
   // マイクを切ったあとも、音の質が落ちたままになることがあるので、いったん「聴くだけ」にしてから「おまかせ」に戻す
   if (navigator.audioSession) { try { navigator.audioSession.type = 'playback'; navigator.audioSession.type = 'auto'; } catch { /* 変えられない */ } }
-  $('#koeLevel').style.width = '0';
-  $('#koeMeter').classList.remove('voice');
-  $('#koeMic').textContent = '';
-}
-// 朗読を1文だけ流す
-async function koeLine(run, i) {
-  const [a, b] = KOE.sample.lines[i], stop = () => run.over && !run.after;
-  if (koeEl.src !== KOE.url) { koeEl.loop = false; koeEl.src = KOE.url; }
-  koeEl.defaultPlaybackRate = koeEl.playbackRate = settings.rate;
-  if (Math.abs(koeEl.currentTime - a) > 0.05) koeEl.currentTime = a;
-  await koeWithin(koeEl.play(), 10000, '朗読');
-  const t0 = performance.now(), limit = ((b - a) / settings.rate + 5) * 1000;
-  while (!stop() && !koeEl.ended && koeEl.currentTime < b + 0.2 && performance.now() - t0 < limit) await sleep(50);
-  if (performance.now() - t0 >= limit) koeLog(run, `朗読が${koeEl.currentTime.toFixed(1)}秒から進まなかった`);
-  koeEl.pause();
-}
-// 質問を1つ出して、押してもらった答えを返す
-function koeChoose(q, opts) {
-  return new Promise((ok) => {
-    const box = $('#koeAsk'), d = document.createElement('div'), p = document.createElement('p'), c = document.createElement('div');
-    d.className = 'koe-q';
-    c.className = 'koe-choices';
-    p.textContent = q;
-    c.append(...opts.map((o) => {
-      const b = document.createElement('button');
-      Object.assign(b, { type: 'button', textContent: o });
-      b.addEventListener('click', () => { box.hidden = true; ok(o); });
-      return b;
-    }));
-    d.append(p, c);
-    box.replaceChildren(d);
-    box.hidden = false;
-    scrollTo({ top: 0, behavior: 'smooth' });
-  });
+  $('#memoLevel').style.width = '0';
+  $('#memoMeter').classList.remove('voice');
 }
 
-async function koeStart(mode) {
-  if (KOE.run || !KOE.sample) return;
-  const run = KOE.run = { id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, mode, t0: performance.now(), log: [], memos: [], raw: [], n: 0, peak: 0, pos: [], checks: [], tried: new Set(), answers: {}, rate: 0, over: false };
-  const log = (m) => koeLog(run, m);
-  log(`始めた（${mode === 'sp' ? 'スピーカー' : 'イヤホン'}）音の係 ${koeSess()}`);
-  // ここまでがボタンを押した流れの中。音を鳴らす許可と、画面を点けておく頼みは、待たずに先に出す
-  unlock(koeEl);
-  if (navigator.wakeLock) navigator.wakeLock.request('screen').then((w) => { run.wake = w; log('画面を点けておく：できた'); w.addEventListener('release', () => log('画面を点けておく：切れた')); if (run.over) w.release(); }, (e) => log(`画面を点けておく：できない（${e.name}）`));
-  else log('画面を点けておく：仕組みがない');
-  KOE.shown = null;
-  $('#koeIntro').hidden = $('#koeStartRow').hidden = $('#koeAsk').hidden = $('#koeLines').hidden = true;
-  $('#koeRun').hidden = $('#koeStop').hidden = false;
-  $('#koeSent').textContent = '';
-  scrollTo(0, 0);
-  try {
-    if (mode === 'ear') {
-      koeSay('音合わせです。まず、いつもの音（マイクは使っていません）');
-      await koeLine(run, 0);
-      await sleep(500);
-    }
-    let good = null;
-    for (const w of KOE_WAYS[mode]) {
-      if (run.over) return;
-      koeSay('マイクを始めています…');
-      let ok = false;
-      try { ok = await koeMicOpen(run, w); } catch (e) {
-        if (!run.checks.length) throw e; // はじめから始められないときは、ここで終わり
-        log(`${w.id}：始められなかった（${e.name}：${e.message}）`);
-        koeMicClose(run);
-      }
-      if (run.over) return;
-      if (!ok) continue;
-      const c = { way: w.id, mic: run.mic, rate: run.rate, hear: '' };
-      run.checks.push(c);
-      if (mode === 'sp') { good = w; break; }
-      do {
-        koeSay(run.checks.length > 1 ? 'マイクの使い方を変えて、もう一度流します' : '次は、マイクを使っているときの音です');
-        await koeLine(run, 0);
-        if (run.over) return;
-        c.peak = +run.peak.toFixed(4);
-        if (!run.n || !run.peak) { c.hear = 'マイクの音が来ない'; break; } // 聞こえ方がよくても、声が入らないのでは使えない
-        koeSay('いつもの音と、くらべてください');
-        c.hear = await koeChoose('いまの音は、どうでしたか？', ['いつもどおり', 'こもる・小さい', '雑音・途切れ', 'iPhoneから出た', 'もう一度聴く']);
-      } while (c.hear === 'もう一度聴く' && !run.over);
-      if (run.over) return;
-      log(`音合わせ：${w.id} → ${c.hear}`);
-      if (c.hear === 'いつもどおり') { good = w; break; }
-      koeMicClose(run);
-      await sleep(800);
-    }
-    if (run.over) return;
-    if (!good) {
-      // どれもいつもどおりでないときは、いちばんましなものを使う
-      const c = ['こもる・小さい', '雑音・途切れ', 'iPhoneから出た'].map((h) => run.checks.find((x) => x.hear === h)).find(Boolean);
-      if (!c) throw Object.assign(new Error('どのマイクからも音が来ない'), { name: 'Silent' });
-      good = KOE_WAYS[mode].find((w) => w.id === c.way);
-      koeSay('いちばんましだった形で進めます…');
-      if (!(await koeMicOpen(run, good, true))) { if (run.over) return; throw new Error('マイクを開き直せなかった'); }
-    }
-    run.way = good.id;
-    run.raw = [];
-    run.n = run.peak = 0;
-    run.main = true;
-    $('#koeLines').replaceChildren(...KOE.sample.lines.map((l) => { const li = document.createElement('li'), p = document.createElement('p'); p.textContent = l[2]; li.append(p); return li; }));
-    $('#koeLines').hidden = false;
-    koeSay('では、朗読を流します');
-    if (koeEl.src !== KOE.url) { koeEl.loop = false; koeEl.src = KOE.url; }
-    koeEl.defaultPlaybackRate = koeEl.playbackRate = settings.rate;
-    koeEl.currentTime = 0;
-    await koeWithin(koeEl.play(), 10000, '朗読');
-  } catch (e) {
-    if (run.over) return;
-    log(`始められなかった（${e.name}：${e.message}）`);
-    koeFail(run, e.name === 'NotAllowedError' ? 'マイクが許可されませんでした。もう一度始めて、「許可」を押してください。聞かれないまま、ここに来るときは、チャットで教えてください。' : e.name === 'Silent' ? 'マイクから、音が届きませんでした。よみこえを一度閉じて開き直してから、もう一度お願いします。' : e.name === 'Timeout' ? `${e.message.replace(/が[\d.]+秒.*/, '')}が始まりませんでした。よみこえを一度閉じて開き直してから、もう一度お願いします。` : `始められませんでした（${e.name}）。チャットで教えてください。`);
-    return;
+// ---- 入れる・切る・休ませる ----
+// 朗読をいったん止めて、同じ所から続ける関数を返す（止まっていたときは、何もしない関数）
+function memoHold() {
+  const { ctrl, idx, gap, waiting } = R;
+  if (gap) return () => { if (ctrl === R.ctrl && !R.gap && !R.wantPlay) skipToNext(); };
+  if (!R.wantPlay) return () => {};
+  const at = !waiting && audio.currentSrc === R.urls.get(idx) ? audio.currentTime : 0;
+  memoLog('マイクの出し入れのあいだ、朗読をいったん止める');
+  togglePlay();
+  return () => {
+    if (ctrl !== R.ctrl || R.wantPlay || R.idx !== idx) return; // そのあいだに、自分で動かした
+    if (waiting) togglePlay(); else playIndex(idx, at);
+  };
+}
+// マイクを始める。始められないときは、わけを出してスイッチを切る（朗読はそのまま続ける）
+async function memoMic() {
+  if (MEMO.run) return;
+  const run = MEMO.run = { raw: [], n: 0, from: 0, rate: 0, over: false, ready: 0, then: null };
+  memoBar();
+  memoWarm();
+  try { await memoMicOpen(run); } catch (e) { if (!run.over) memoFail(e); }
+  if (run.over) memoDrop(run.stream);
+  const then = run.then;
+  run.then = null;
+  memoBar();
+  then?.();
+}
+function memoFail(e) {
+  memoLog(`マイクを始められない（${e.name}：${e.message}）`);
+  memoOff();
+  const again = () => { hideNotice(); memoOn(); };
+  if (e.name === 'NoEar') showNotice('イヤホンが見つかりません。イヤホンをつけてから、もう一度「声のメモ」を押してください。', 'このまま使う', () => { hideNotice(); memoOn(true); });
+  else if (e.name === 'NotAllowedError') showNotice('マイクが許可されていません。もう一度「声のメモ」を押して、「許可」を選んでください。聞かれないときは、よみこえを一度閉じて、開き直してください。');
+  else if (e.name === 'NotFoundError') showNotice('マイクが見つかりません。', 'もう一度', again);
+  else showNotice('マイクを始められませんでした。続くときは、よみこえを一度閉じて、開き直してください。', 'もう一度', again);
+}
+async function memoOn(sp = false) {
+  if (MEMO.on) return;
+  Object.assign(MEMO, { on: true, rest: false, away: false, sp, fails: 0, leaks: 0, say: '', idleAt: performance.now() });
+  memoLog(`入れた${sp ? '（スピーカー）' : ''}`);
+  memoLight();
+  clearInterval(MEMO.timer);
+  MEMO.timer = setInterval(memoTick, 250);
+  const go = memoHold();
+  await memoMic();
+  if (MEMO.run?.ready) memoSay('どうぞ。「ここ、もっと短くして」のように話してください', 8000);
+  go();
+}
+// unsure：イヤホンが外れたのかもしれないとき。付いていなければ、朗読は止めたままにする（急にスピーカーから鳴らさない）
+async function memoOff(msg = '', unsure = false) {
+  if (!MEMO.on) return;
+  MEMO.on = false;
+  clearInterval(MEMO.timer);
+  memoLog('切った');
+  // 止める前に、音の質をいつもどおりに戻してから続ける
+  const go = MEMO.run?.ready && !document.hidden ? memoHold() : null;
+  memoMicClose();
+  memoLight();
+  memoBar();
+  if (msg) showNotice(msg);
+  if (go) { await sleep(700); if (!unsure || await memoEar()) go(); }
+}
+function memoRest(why) {
+  memoLog(`マイクを休ませた（${why}）`);
+  MEMO.rest = true;
+  memoMicClose();
+  memoLight();
+  memoBar();
+}
+// 朗読を鳴らすとき（playIndex から）：マイクが休んでいたら先に起こし、始まってから then で鳴らす。スイッチが切れていれば何もしない
+function memoWake(then) {
+  if (!MEMO.on || document.hidden) return false;
+  if (MEMO.rest) { MEMO.rest = false; memoLight(); memoMic(); }
+  if (!MEMO.run || MEMO.run.ready) return false;
+  MEMO.run.then = then;
+  return true;
+}
+// マイクの音が来なくなったら、開き直す（続けて3回まで）
+async function memoAgain(why) {
+  memoLog(`マイクを開き直す（${why}）`);
+  if (++MEMO.fails > 3) { memoOff('マイクの音が届かなくなったので、声のメモを切りました。もう一度「声のメモ」を押してください。', !MEMO.sp); return; }
+  const go = memoHold();
+  memoMicClose();
+  memoBar();
+  await sleep(600);
+  if (MEMO.on && !MEMO.rest && !MEMO.run && !document.hidden) await memoMic();
+  if (MEMO.run?.ready || MEMO.sp || await memoEar()) go();
+}
+function memoTick() {
+  const run = MEMO.run, now = performance.now();
+  if (R.wantPlay || R.gap || MEMO.busy || run?.vad?.on || !memoEl.paused) MEMO.idleAt = now;
+  if (run?.ready && !document.hidden) {
+    if (now - run.ready > 60000) MEMO.fails = 0;
+    if (now - MEMO.warmAt > 240000) memoWarm();
+    if (run.ended) memoAgain('マイクが終わった');
+    else if (now - run.feedAt > 4000) memoAgain('音が届かない');
+    else if (now - run.soundAt > 8000) memoAgain('まったくの無音');
+    else if (now - MEMO.idleAt > MEMO_REST) memoRest('止めたまま2分');
   }
-  if (run.over) { koeEl.pause(); return; } // ちょうど始まるときに、やめられた
-  run.playAt = performance.now();
-  run.vad = koeVad(run.rate, mode === 'sp', run.n, () => { run.voiceAt = performance.now(); $('#koeMeter').classList.add('voice'); }, (a, b, from, ok) => {
-    run.voiceAt = performance.now();
-    $('#koeMeter').classList.remove('voice');
-    if (ok) koeMemo(run, a, b, from);
-    else log('短い音がしたので、数えなかった');
+  memoBar();
+}
+// Macの文字にする係を起こしておく（5分頼まれないと休むため）
+function memoWarm() { MEMO.warmAt = performance.now(); memoPost('/api/hear', { warm: 1 }, 60000).catch(() => {}); }
+// 使っているあいだは、画面を点けたままにする。iPhoneは、画面をさわった直後のお願いしか聞いてくれないので（WebKit）、
+// 断られたら、次に画面をさわったときに、もう一度お願いする
+function memoLight() {
+  const want = () => MEMO.on && !MEMO.rest && !document.hidden;
+  if (!want()) { const w = MEMO.light; MEMO.light = null; MEMO.dark = false; w?.release?.().catch(() => {}); return; }
+  if (MEMO.light || !navigator.wakeLock) return;
+  MEMO.light = {};
+  navigator.wakeLock.request('screen').then((w) => {
+    if (!want()) { MEMO.light = null; w.release().catch(() => {}); return; }
+    MEMO.light = w;
+    MEMO.dark = false;
+    w.addEventListener('release', () => { if (MEMO.light === w) { MEMO.light = null; if (want()) MEMO.dark = true; } });
+  }, (e) => { MEMO.light = null; if (want()) MEMO.dark = true; memoLog(`画面を点けたままにできない（${e.name}：${e.message}）`); });
+}
+document.addEventListener('click', () => { if (MEMO.dark) memoLight(); }, true);
+document.addEventListener('visibilitychange', () => {
+  if (!MEMO.on) return;
+  if (document.hidden) {
+    // 画面を消すと、iPhoneがマイクを止める。マイクはこちらで片づけて、朗読だけ続ける
+    if (MEMO.run) {
+      const { wantPlay, ctrl, idx } = R;
+      MEMO.away = true;
+      memoLog('画面が裏になったので、マイクを休ませる');
+      memoMicClose();
+      if (wantPlay) setTimeout(() => {
+        if (!document.hidden || ctrl !== R.ctrl || idx !== R.idx || R.wantPlay || audio.currentSrc !== R.urls.get(idx)) return;
+        memoLog('マイクを休ませたら朗読も止まったので、続きから流す');
+        audio.play().catch((e) => memoLog(`続きから流せない（${e.name}）`));
+      }, 900);
+    }
+    memoLight();
+  } else {
+    if (MEMO.away && !MEMO.run) {
+      if (R.wantPlay || R.gap) { const go = memoHold(); memoMic().then(go); } else MEMO.rest = true;
+    }
+    MEMO.away = false;
+    memoLight();
+    memoBar();
+  }
+});
+// イヤホンが外れたら、朗読を止めて、切る（急にスピーカーから鳴らさない。朗読の声がマイクに入るのも防ぐ）
+try {
+  navigator.mediaDevices?.addEventListener?.('devicechange', async () => {
+    const run = MEMO.run;
+    if (!run?.ready || MEMO.sp || MEMO.earWait || await memoEar()) return;
+    MEMO.earWait = true;
+    const go = memoHold();
+    let back = false;
+    for (let i = 0; i < 3 && !back; i++) { await sleep(1000); back = await memoEar(); }
+    MEMO.earWait = false;
+    if (back) go(); else if (MEMO.run === run) memoOff('イヤホンが外れたので、朗読と声のメモを止めました。つけてから、もう一度「声のメモ」を押してください。', true);
   });
-  log(`朗読を流し始めた（${run.way}・速さ ${settings.rate}）音の係 ${koeSess()}`);
-  run.timer = setInterval(() => koeTick(run), 200);
+} catch { /* 使えない */ }
+
+// 再生画面の下の帯
+const memoCounts = () => store.get('memoN', {});
+function memoBar() {
+  const on = MEMO.on, run = MEMO.run, b = $('#memoBtn');
+  if (b.classList.contains('on') !== on) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); $('#memoBar').hidden = !on; document.body.classList.toggle('memo-on', on); }
+  if (!on) return;
+  const wait = store.get('memoWait', []).length, n = memoCounts()[R.textHash] || 0;
+  const t = MEMO.rest ? 'マイクは休んでいます。再生すると、また聞き取ります' : !run?.ready ? 'マイクを始めています…' : run.vad.on ? '声が入っています…'
+    : Date.now() < MEMO.sayTill ? MEMO.say : MEMO.busy ? '文字にしています…' : MEMO.dark ? '画面が消えないように、画面を一度さわってください' : wait ? `Macにつながらないので、声をためています（${wait}件）` : '聞き取っています。声でどうぞ';
+  if ($('#memoState').textContent !== t) $('#memoState').textContent = t;
+  const l = n ? `一覧 ${n}` : '一覧';
+  if ($('#memoOpen').textContent !== l) $('#memoOpen').textContent = l;
 }
-// マイクの音が届くたび（0.05秒ほどごと）
-function koeFeed(run, x) {
-  if (run.over) return;
-  if (!run.n) koeLog(run, 'マイクの音が届き始めた');
-  if (run.main) run.raw.push(x); // 音合わせのあいだは、大きさを見るだけで残さない
-  run.n += x.length;
-  for (let i = 0; i < x.length; i += 4) { const v = Math.abs(x[i]); if (v > run.peak) run.peak = v; }
-  if (!run.vad) {
-    let q = 0;
-    for (let i = 0; i < x.length; i += 4) q += x[i] * x[i];
-    $('#koeLevel').style.width = `${Math.max(0, Math.min(100, (10 * Math.log10(q * 4 / x.length + 1e-10) + 70) * 1.8)).toFixed(0)}%`;
-    return;
+
+// ---- どこを聴いていたか ----
+// 開いている文章の、画面に出ている文の並び（段落ごとの始まりの位置も）
+function memoDoc() {
+  if (MEMO.doc?.ctrl === R.ctrl) return MEMO.doc;
+  const base = [], parts = [];
+  let n = 0;
+  for (const c of R.chunks) { const s = c.display.join('\n'); base.push(n); parts.push(s); n += s.length + 1; }
+  return MEMO.doc = { ctrl: R.ctrl, key: R.textHash, id: R.docId, title: R.title, text: R.text, keys: R.chunkKeys, base, parts };
+}
+// 声が始まったとき（録れた音の n 番目）に流れていた所。確かめるための朗読の切れはしも、このときに取り出しておく（あとだと片づいていることがある）
+function memoWhere(n) {
+  const run = MEMO.run;
+  let p = null;
+  for (const x of MEMO.pos) if (x.run !== run || x.n <= n) p = x;
+  p ||= MEMO.pos[0] || (R.chunks.length ? { d: memoDoc(), i: R.idx, t: 0, dur: 0 } : null);
+  if (!p) return null;
+  const { d, i, t, dur } = p, back = i > 0 && t < 2, k = back ? i - 1 : i, own = d.parts[k]; // 段落が変わってすぐの声は、前の段落へのツッコミ
+  let head = k > 0 ? `${d.parts[k - 1]}\n`.slice(-200) : '';
+  head = head.slice(head.search(/[。\n]/) + 1);
+  return {
+    d, c: k, t: +(back ? 0 : t).toFixed(1), script: head + own, base: d.base[k] - head.length,
+    guess: head.length + (back ? own.length : Math.round(own.length * (dur ? Math.min(1, t / dur) : 0))),
+    sound: memoClip(d, k, back ? null : t, back ? 0 : dur).catch(() => ''),
+  };
+}
+// 段落 k の朗読の、t 秒まで（null なら終わりまで）の12秒を取り出す。WAVは16kHzに落とし、MP3はそのまま切る
+async function memoClip(d, k, t, dur) {
+  const url = d.ctrl === R.ctrl ? R.urls.get(k) : '';
+  let blob = null;
+  if (url) { try { blob = await (await fetch(url)).blob(); } catch { /* もう片づけた */ } }
+  if (!blob) { const c = await cacheGet(d.keys[k]); if (!c?.buf) return ''; blob = new Blob([c.buf]); }
+  const h = new Uint8Array(await blob.slice(0, 8192).arrayBuffer()), v = new DataView(h.buffer), id4 = (p) => String.fromCharCode(...h.subarray(p, p + 4));
+  if (id4(0) === 'RIFF') {
+    let p = 12, rate = 24000, ch = 1, bits = 16;
+    while (id4(p) !== 'data') {
+      const size = v.getUint32(p + 4, true);
+      if (id4(p) === 'fmt ') { ch = v.getUint16(p + 10, true); rate = v.getUint32(p + 12, true); bits = v.getUint16(p + 22, true); }
+      p += 8 + size + (size & 1);
+      if (p + 8 > h.length) return '';
+    }
+    const f = ch * bits / 8, all = Math.floor((blob.size - p - 8) / f), b = t == null ? all : Math.min(all, Math.round(t * rate)), a = Math.max(0, b - MEMO_LONG * rate);
+    if (bits !== 16 || b - a < rate) return '';
+    const s = new Int16Array(await blob.slice(p + 8 + a * f, p + 8 + b * f).arrayBuffer()), x = new Float32Array(Math.floor(s.length / ch));
+    for (let i = 0; i < x.length; i++) x[i] = s[i * ch] / 32768;
+    return memoB64(memoWav(memoTo16k(x, rate)));
   }
-  if (!run.pos.length || run.n - run.pos[run.pos.length - 1][0] > run.rate * 0.1) run.pos.push([run.n, koeEl.currentTime]);
-  run.vad.push(x);
-  $('#koeLevel').style.width = `${Math.max(0, Math.min(100, (run.vad.lv + 70) * 1.8)).toFixed(0)}%`;
+  // MP3の1秒あたりの大きさ。長さが分からないとき（前の段落）は、こまの頭に書いてある
+  let r = dur ? blob.size / dur : 0;
+  for (let i = 0; !r && i < h.length - 4; i++) if (h[i] === 0xff && (h[i + 1] & 0xe0) === 0xe0 && mp3FrameLength(h, i)) { const m1 = ((h[i + 1] >> 3) & 3) === 3; r = (m1 ? [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320] : [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160])[h[i + 2] >> 4] * 125; }
+  r ||= 8000;
+  const e = t == null ? blob.size : Math.min(blob.size, Math.round(t * r));
+  return e < r ? '' : memoB64(await blob.slice(Math.max(0, Math.round(e - MEMO_LONG * r)), e).arrayBuffer());
 }
-// 録れた音の位置 → そのとき流れていた朗読の位置（秒）
-function koePosAt(run, n) {
-  let t = run.pos.length ? run.pos[0][1] : 0;
-  for (const [k, sec] of run.pos) { if (k > n) break; t = sec; }
-  return t;
-}
-const koeLineAt = (sec) => { const L = KOE.sample.lines; let i = 0; while (i < L.length - 1 && L[i + 1][0] <= sec) i++; return i; };
-function koeTick(run) {
-  if (run.over) return;
-  const now = performance.now(), i = koeLineAt(koeEl.currentTime), rows = [...$('#koeLines').children];
-  if (!koeEl.ended && run.line !== i) {
-    run.line = i;
-    rows.forEach((li, k) => li.classList.toggle('now', k === i));
-    rows[i].scrollIntoView({ block: 'center', behavior: 'smooth' });
+// 台本の at 文字目まで聴いたときの「聴いていた文」。始まったばかりの文なら、その前の文へのツッコミとみなす
+function memoSentences(script) {
+  const out = [];
+  let g = 0;
+  for (const line of script.split('\n')) {
+    let p = g;
+    for (const s of line ? splitSentences(line) : []) { if (SPEAKABLE.test(s)) out.push({ g: p, end: p + s.length, text: s.trim() }); p += s.length; }
+    g += line.length + 1;
   }
-  // マイクの音が来ない・まったくの無音のとき
-  if (!run.dead && now - run.playAt > 4000 && (!run.n || !run.peak)) { run.dead = true; koeLog(run, run.n ? 'マイクの音が、まったくの無音' : 'マイクの音が届かない'); }
-  // 音の出口が変わったときなどに、朗読が止められることがある。止まったままにせず、続きから流す
-  if (koeEl.paused && !koeEl.ended && !run.endAt && now - (run.pushAt || 0) > 1500) { run.pushAt = now; koeLog(run, `朗読が${koeEl.currentTime.toFixed(1)}秒で止められたので、続きから流す${visMark()}`); koeEl.play().catch((e) => koeLog(run, `続きから流せない（${e.name}）`)); }
-  if (koeEl.ended && !run.endAt) { run.endAt = now; koeLog(run, '朗読が終わった'); rows.forEach((li) => li.classList.remove('now')); }
-  koeSay(run.dead ? 'マイクから音が届いていません。このまま終わりまでお待ちください' : run.vad.on ? '声が入っています…' : run.endAt ? '朗読は終わりです。最後のツッコミがあれば、どうぞ' : koeEl.currentTime < 4 ? 'はじめは、そのまま聴いてください' : 'どうぞ。ツッコミを声で入れてみてください');
-  if ((run.endAt && !run.vad.on && now - Math.max(run.endAt, run.voiceAt || 0) > (run.dead ? 0 : 4000)) || now - run.playAt > 150000) koeFinish(run);
+  return out;
 }
-// 声の入った所を1つ、文字にしてもらう
-async function koeMemo(run, a, b, from) {
-  const L = KOE.sample.lines, sec = koePosAt(run, from);
-  let i = koeLineAt(sec);
-  if (i > 0 && sec - L[i][0] < 2) i--; // 次の文が始まってすぐの声は、その前の文へのツッコミ
-  const wav = koeWav(koeTo16k(koeCut(run, a, b), run.rate)), t = performance.now();
-  const m = { i, sec: +sec.toFixed(2), long: +((b - a) / run.rate).toFixed(2), state: 'wait', text: '', url: URL.createObjectURL(new Blob([wav], { type: 'audio/wav' })) };
-  run.memos.push(m);
-  koeLog(run, `声が入った（朗読の${m.sec}秒・長さ${m.long}秒・静かさ${run.vad.floor.toFixed(0)}dB・境目${run.vad.th.toFixed(0)}dB）`);
-  koeMemos(run);
-  m.done = (async () => {
-    try {
-      const res = await koePost('/api/hear', { wav: koeB64(wav), near: L.slice(Math.max(0, i - 1), i + 2).map((l) => l[2]).join('') }, 60000), r = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(r.error || `Macの返事 ${res.status}`);
-      m.r = r;
-      m.text = r.text;
-      m.state = !r.text ? 'none' : r.same >= 0.85 ? 'leak' : 'ok';
-    } catch (e) { m.state = 'err'; m.why = koeWhy(e); }
-    m.ms = Math.round(performance.now() - t);
-    koeMemos(run);
+function memoSentence(script, at) {
+  const S = memoSentences(script);
+  if (!S.length) return { g: 0, q: '', pre: '', ctx: '' };
+  let i = S.findIndex((s) => at <= s.end);
+  if (i < 0) i = S.length - 1;
+  if (i > 0 && at - S[i].g < Math.min(12, S[i].text.length * 0.8)) i--;
+  return { g: S[i].g, q: S[i].text, pre: S[i - 1]?.text || '', ctx: script.slice(Math.max(0, S[i].g - 80), S[i].g) }; // ctx：同じ文が何度も出る台本で、どれのことかを決めるための、手前の80字
+}
+
+// ---- 文字にしてもらう ----
+function memoHeard(run, a, b, w) {
+  const m = { id: memoId(), ts: Date.now(), long: +((b - a) / run.rate).toFixed(1), c: w.c, t: w.t }, wav = memoB64(memoWav(memoTo16k(memoCut(run, a, b), run.rate)));
+  MEMO.busy++;
+  memoBar();
+  (async () => {
+    const { d } = w, job = { m, key: d.key, doc: d.id, title: d.title, text: d.text, base: w.base, body: { doc: d.key, id: m.id, wav, script: w.script, guess: w.guess, read: await w.sound } };
+    try { await memoAsk(job, true); } catch (e) { await memoLater(job, e); }
+    MEMO.busy--;
+    memoBar();
   })();
 }
-function koeMemos(run) {
-  if (KOE.shown && KOE.shown !== run) return;
-  [...$('#koeLines').children].forEach((li, i) => {
-    li.querySelectorAll('.koe-memo').forEach((x) => x.remove());
-    for (const m of run.memos.filter((x) => x.i === i)) {
-      const d = document.createElement('div'), t = document.createElement('span'), b = document.createElement('button');
-      d.className = `koe-memo${m.state === 'ok' ? '' : ' dim'}`;
-      t.textContent = m.state === 'ok' ? m.text : m.state === 'wait' ? '文字にしています…' : m.state === 'leak' ? `（朗読の声が入ったようです：${m.text}）` : m.state === 'none' ? '（言葉は聞き取れませんでした）' : `（文字にできませんでした：${m.why}）`;
-      Object.assign(b, { type: 'button', className: 'btn ghost small', textContent: '声を聞く', disabled: !run.quiet });
-      b.addEventListener('click', () => { koeEl.src = m.url; koeEl.play().catch(() => {}); });
-      d.append(t, b);
-      li.append(d);
-    }
-  });
-}
-// お試しを終わりにする（マイク・見張り・画面を点けておく頼み）
-function koeClose(run) {
-  if (run.vad) run.vad.flush();
-  run.over = true;
-  clearInterval(run.timer);
-  koeMicClose(run);
-  run.wake?.release().catch(() => {});
-  koeLog(run, `マイクを切った（音の係 ${koeSess()}）`);
-}
-function koeFail(run, text) {
-  koeClose(run);
-  koeEl.pause();
-  KOE.run = null;
-  $('#koeRun').hidden = true;
-  $('#koeStartRow').hidden = false;
-  koeSend(run).finally(() => { $('#koeSent').textContent = text; });
-}
-async function koeFinish(run, why = '') {
-  if (run.over) return;
-  koeClose(run);
-  koeEl.pause();
-  $('#koeStop').hidden = true;
-  if (why) {
-    koeLog(run, `途中でやめた（${why}）`);
-    KOE.run = null;
-    $('#koeRun').hidden = true;
-    $('#koeStartRow').hidden = $('#koeIntro').hidden = false;
-    koeSend(run);
+async function memoAsk(job, now = false) {
+  const t0 = Date.now(), res = await memoPost('/api/hear', job.body, 90000), r = await res.json().catch(() => ({}));
+  if (res.status === 400) { memoLog('Macが受け取れない形だったので、この声はあきらめる'); return; }
+  if (!res.ok) throw Object.assign(new Error(res.status === 401 ? '合言葉が違います' : r.error || `Macの返事 ${res.status}`), { status: res.status });
+  const sec = `${job.m.long}秒の声・${((Date.now() - t0) / 1000).toFixed(1)}秒で返事`;
+  if (!r.text) {
+    memoLog(`言葉ではなさそう（${sec}・声の高さ${r.voice ?? '?'}秒）`);
+    if (now && r.voice >= 0.7) memoSay('聞き取れませんでした。もう一度どうぞ');
     return;
   }
-  // マイクを切ったあとの音と、くらべてもらう
-  koeSay('マイクを切りました。最後の一文を、もう一度流します。音をくらべてみてください');
-  await sleep(1200);
-  run.after = true;
-  try { await koeLine(run, KOE.sample.lines.length - 1); koeLog(run, '最後の一文を、もう一度流した'); } catch (e) { koeLog(run, `もう一度流せなかった（${e.name}）`); }
-  KOE.run = null;
-  run.quiet = true;
-  KOE.shown = run;
-  koeMemos(run);
-  koeSend(run);
-  if ($('#koeView').hidden) return;
-  koeSay('おつかれさまでした。あと2つだけ教えてください');
-  run.answers.after = await koeChoose('いまの一文（マイクを切ったあと）の音は？', ['いつもどおり', 'まだおかしい']);
-  run.answers.mic = await koeChoose('朗読を聴いているあいだ、気になったことは？', ['特にない', 'しゃべると小さくなった', '途中で途切れた', '雑音がした']);
-  if (KOE.run) return; // もう一度始めている
-  run.all = true;
-  $('#koeStartRow').hidden = false;
-  koeSend(run);
+  if (r.same >= 0.85) {
+    memoLog(`朗読の声が入ったらしい（${sec}）`);
+    if (now && !MEMO.sp && ++MEMO.leaks >= 3) memoOff('朗読の声がマイクに入ってしまうので、声のメモを切りました。イヤホンをつけて、もう一度「声のメモ」を押してください。');
+    return;
+  }
+  MEMO.leaks = Math.max(0, MEMO.leaks - 1);
+  const s = memoSentence(job.body.script, r.at ?? job.body.guess), m = { ...job.m, text: r.text, heard: r.text, q: s.q, pre: s.pre, ctx: s.ctx, g: job.base + s.g };
+  memoLog(`メモにした（${sec}・場所${r.at != null ? `の合い方${r.fit}` : 'は時間から'}）`);
+  const rec = await memoNew(job.key, { doc: job.doc, title: job.title, text: job.text });
+  if (!rec.memos.some((x) => x.id === m.id)) { rec.memos.push(m); await memoTurn(() => memoSave(rec)); }
+  if (now) memoSay(`メモしました：${m.text}`);
+  if (job.key === R.textHash) memoRender();
 }
-// 結果をMacにしまう。録れた声は1回だけ送り、答えはあとから書き足す
-function koeSend(run) {
-  const tell = (t) => { if (KOE.shown === run) koeSay(t); }, send = async () => {
-    await Promise.race([Promise.all(run.memos.map((m) => m.done)), sleep(60000)]);
-    const all = !!run.all;
-    const body = { id: run.id, mode: run.mode, way: run.way || '', checks: run.checks, ua: navigator.userAgent, home: !!(matchMedia('(display-mode: standalone)').matches || navigator.standalone), rate: run.rate, speed: settings.rate, peak: run.peak, mic: run.mic || null, mics: run.mics || [], answers: run.answers, log: run.log,
-      memos: run.memos.map(({ url, done, ...m }) => m), pos: run.pos.filter((_, i) => i % 5 === 0).map(([n, t]) => [+(n / (run.rate || 1)).toFixed(2), +t.toFixed(2)]) };
-    if (run.main && run.n && !run.sent) body.wav = koeB64(koeWav(koeTo16k(koeCut(run), run.rate)));
-    if (all) tell('ありがとうございました。結果をMacに送っています…');
-    for (let i = 0; i < 3; i++) {
-      try {
-        const res = await koePost('/api/koe', body, 90000);
-        if (!res.ok) throw new Error(`Macの返事 ${res.status}`);
-        run.sent = true;
-        if (all) tell('結果はMacに届きました。チャットで「試した」と送ってください');
-        return;
-      } catch (e) { plog(`声のメモのお試し：結果を送れない（${e.message}）`); await sleep(3000); }
+// Macにつながらないときは、声をこの端末にためておき、つながったら文字にしてもらう（多くても40件）
+async function memoLater(job, e) {
+  memoLog(`Macに文字にしてもらえないので、ためておく（${e.name === 'AbortError' ? '返事がない' : e.message}）`);
+  if (store.get('memoWait', []).length >= 40) { memoSay('ためられる声がいっぱいです。Macとつながるまで、メモは増やせません'); return; }
+  if (await idbStore('texts', 'readwrite', (s) => s.put(job, `memowait:${job.m.id}`)) == null) MEMO.hold.set(job.m.id, job); // しまえなければ、開いているあいだだけ持っておく
+  store.set('memoWait', [...store.get('memoWait', []), job.m.id]);
+}
+async function memoRetry() {
+  if (MEMO.retrying || !memoMac() || !store.get('memoWait', []).length) return;
+  MEMO.retrying = true;
+  for (const id of store.get('memoWait', [])) {
+    const job = MEMO.hold.get(id) || await idbStore('texts', 'readonly', (s) => s.get(`memowait:${id}`));
+    if (!job && dbBroken) break;
+    if (job) {
+      try { await memoAsk(job); } catch (e) {
+        if (e.status !== 503) break; // つながっていない。次の機会に
+        // Macには届いたのに、文字にできなかった声。後ろの声をふさがないよう、飛ばして次へ（100回だめなら、あきらめる）
+        job.tries = (job.tries || 0) + 1;
+        if (job.tries < 100) { if (!MEMO.hold.has(id)) await idbStore('texts', 'readwrite', (s) => s.put(job, `memowait:${id}`)); continue; }
+        memoLog('何度頼んでも文字にできないので、この声はあきらめる');
+      }
+      MEMO.hold.delete(id);
+      await idbStore('texts', 'readwrite', (s) => { s.delete(`memowait:${id}`); return null; });
     }
-    if (all) tell('結果をMacに送れませんでした。チャットで教えてください');
-  };
-  run.sending = (run.sending || Promise.resolve()).then(send);
-  return run.sending;
+    store.set('memoWait', store.get('memoWait', []).filter((x) => x !== id));
+  }
+  MEMO.retrying = false;
+  memoBar();
 }
-$('#koeOpen').addEventListener('click', koeOpen);
-$('#koeBack').addEventListener('click', () => showView(lastView === 'read' && R.chunks.length ? 'read' : 'edit'));
-$('#koeEar').addEventListener('click', () => koeStart('ear'));
-$('#koeSp').addEventListener('click', () => koeStart('sp'));
-$('#koeStop').addEventListener('click', () => { if (KOE.run) koeFinish(KOE.run, '「やめる」を押した'); });
-document.addEventListener('visibilitychange', () => { if (KOE.run) koeLog(KOE.run, document.hidden ? '画面が裏になった' : '画面が表に戻った'); });
+
+// ---- しまう・Macに知らせる ----
+let memoChain = Promise.resolve();
+const memoTurn = (fn) => (memoChain = memoChain.then(fn).catch((e) => memoLog(`しまえなかった（${e.name}：${e.message}）`))); // しまう仕事は1つずつ
+// 文章の印 → その文章のメモの記録（なければ null）。いつも同じ物を返す。
+// 保存の場所とのつながりが切れて読めなかったときは undefined（「ない」とみなして上書きすると、前のメモが消えてしまうため）
+function memoRec(key) {
+  if (MEMO.recs.has(key)) return MEMO.recs.get(key);
+  const want = key in memoCounts() || store.get('memoDirty', []).includes(key);
+  const p = want ? idbStore('texts', 'readonly', (s) => s.get(`memo:${key}`)).then((r) => {
+    if (!r && dbBroken) { MEMO.recs.delete(key); return undefined; }
+    if (r) r.memos = r.memos.filter((m) => !m.del); // 消したあと「元に戻す」を押さずにアプリを閉じたもの
+    return r || null;
+  }) : Promise.resolve(null);
+  MEMO.recs.set(key, p);
+  return p;
+}
+// メモの記録を、なければ作って返す
+async function memoNew(key, more) {
+  let rec = await memoRec(key);
+  if (rec === undefined) throw new Error('この端末の保存の場所とのつながりが切れている');
+  if (!rec) MEMO.recs.set(key, Promise.resolve(rec = { key, memos: [], ...more }));
+  return rec;
+}
+async function memoSave(rec, tell = true) {
+  const counts = memoCounts(), n = rec.memos.filter((m) => !m.del).length;
+  if (n || rec.changes?.length) counts[rec.key] = n; else delete counts[rec.key];
+  store.set('memoN', counts);
+  if (tell) { store.set('memoDirty', [...new Set([...store.get('memoDirty', []), rec.key])]); clearTimeout(MEMO.syncT); MEMO.syncT = setTimeout(memoSync, 2000); }
+  if (await idbStore('texts', 'readwrite', (s) => s.put(rec, `memo:${rec.key}`)) == null) memoLog('この端末にしまえなかった');
+  memoLineShow();
+}
+async function memoSync() {
+  if (MEMO.syncing || !memoMac()) return;
+  MEMO.syncing = true;
+  try {
+    for (const key of store.get('memoDirty', [])) {
+      const rec = await memoRec(key);
+      if (rec === undefined) break; // 読めなかった。つながり直してから
+      const pack = () => JSON.stringify(rec.memos.filter((m) => !m.del).map(({ fixed, del, ...m }) => m));
+      if (rec) {
+        const sent = pack(), tell = async (text) => {
+          const res = await memoPost('/api/memo', { id: key, dev: devId(), title: rec.title, memos: JSON.parse(sent), ...(text ? { text } : {}) }, 30000);
+          if (!res.ok) throw new Error(`Macの返事 ${res.status}`);
+          return res.json();
+        };
+        let r = await tell();
+        if (r.need) r = await tell(rec.text || await textGet(rec.doc) || '');
+        const had = rec.text && !r.need;
+        if (had) delete rec.text; // 元の文章はMacに届いたので、二重に持たない（履歴には残っている）
+        if (memoFixed(rec, r.fixed) || had) await memoSave(rec, false);
+        if (sent !== pack()) { MEMO.syncT = setTimeout(memoSync, 2000); continue; }
+      }
+      store.set('memoDirty', store.get('memoDirty', []).filter((k) => k !== key));
+    }
+  } catch (e) { memoLog(`Macに知らせられない（${e.name === 'AbortError' ? '返事がない' : e.message}）。あとでもう一度`); }
+  MEMO.syncing = false;
+  memoLineShow();
+}
+// 直し終えたメモに印を付ける。変わったら true
+function memoFixed(rec, fixed) {
+  let hit = false;
+  for (const m of rec.memos) if (fixed?.[m.id] && !m.fixed) { m.fixed = fixed[m.id].at || 1; hit = true; }
+  if (hit && rec.key === R.textHash) memoRender();
+  return hit;
+}
+
+// ---- 本文と一覧に出す ----
+const paraOf = (c, k) => $('#chunkList').children[c]?.querySelectorAll('p')[k];
+// 文が画面のどこにあるか：{ c: 段落のまとまり, k: その中の何番目の段落, a, b: 段落の中の位置 }
+function memoSpot(m) {
+  const d = memoDoc();
+  let best = null;
+  R.chunks.forEach((c, i) => {
+    let g = d.base[i];
+    c.display.forEach((t, k) => {
+      for (let a = t.indexOf(m.q); m.q && a >= 0; a = t.indexOf(m.q, a + 1)) { const far = Math.abs(g + a - m.g); if (!best || far < best.far) best = { c: i, k, a, b: a + m.q.length, far, whole: m.q.length >= t.trim().length }; }
+      g += t.length + 1;
+    });
+  });
+  if (best) return best;
+  let c = d.base.findLastIndex((b) => b <= m.g);
+  c = Math.max(0, c);
+  return { c, k: Math.max(0, R.chunks[c].display.length - 1), a: 0, b: 0, whole: true };
+}
+async function memoShow() { // 文章を開いたとき
+  $('#memoLine').hidden = true;
+  const key = R.textHash;
+  await memoRec(key);
+  if (key === R.textHash) memoRender();
+}
+async function memoRender() {
+  const key = R.textHash, rec = await memoRec(key);
+  if (key !== R.textHash || !R.chunks.length) return;
+  const list = $('#chunkList');
+  for (const x of list.querySelectorAll('.memo')) x.remove();
+  for (const p of MEMO.marked) p.textContent = p.textContent;
+  MEMO.marked = [];
+  memoLineShow();
+  if (!rec) return;
+  const items = [...(rec.changes || []).map((x) => ({ ...x, done: true, g: x.g ?? 0 })), ...rec.memos.filter((m) => !m.del).map((m) => ({ ...m, done: !!m.fixed }))].map((m) => ({ m, s: memoSpot(m) }));
+  items.sort((x, y) => x.s.c - y.s.c || x.s.k - y.s.k || x.s.a - y.s.a || (x.m.ts || 0) - (y.m.ts || 0));
+  const lines = new Map();
+  for (const it of items) {
+    const p = paraOf(it.s.c, it.s.k);
+    if (!p) continue;
+    if (!lines.has(p)) lines.set(p, []);
+    lines.get(p).push(it);
+  }
+  for (const [p, its] of lines) {
+    // 文に線を引く（同じ文に2つあれば、線は1つ）
+    const t = p.textContent, out = [];
+    let at = 0;
+    for (const { m, s } of its) {
+      if (s.b <= s.a || s.a < at) continue;
+      out.push(t.slice(at, s.a), make('span', `memo-at${m.done ? ' done' : ''}`, t.slice(s.a, s.b)));
+      at = s.b;
+    }
+    if (at) { p.replaceChildren(...out, t.slice(at)); MEMO.marked.push(p); }
+    let after = p;
+    for (const { m, s } of its) {
+      const b = make('button', `memo${m.done ? ' done' : ''}`), x = make('span', null, m.done && m.was !== undefined ? `直しました：${m.text}` : m.text);
+      b.type = 'button';
+      b.innerHTML = m.done ? MEMO_OK : MEMO_MIC;
+      if (!s.whole) x.append(make('small', null, `「${m.q.length > 20 ? `${m.q.slice(0, 20)}…` : m.q}」`));
+      b.append(x);
+      if (m.id) b.dataset.memo = m.id;
+      after.after(b);
+      after = b;
+    }
+  }
+}
+// 再生画面の上の「声のメモ 3件」
+async function memoLineShow() {
+  const key = R.textHash, rec = await memoRec(key);
+  if (key !== R.textHash) return;
+  const ms = (rec?.memos || []).filter((m) => !m.del), left = ms.filter((m) => !m.fixed).length, el = $('#memoLine');
+  el.hidden = !ms.length || !R.chunks.length;
+  if (ms.length) $('#memoLineText').innerHTML = left ? `声のメモ <b>${left}</b>件` : `声のメモ ${ms.length}件（直しました）`;
+  memoBar();
+}
+const memoDlg = $('#memoDlg');
+async function memoOpen(pick = '') {
+  await memoList(pick);
+  if (!memoDlg.open) memoDlg.showModal();
+  for (const t of $('#memoList').querySelectorAll('textarea')) memoFit(t);
+  $('#memoList').querySelector('.memo-pick')?.scrollIntoView({ block: 'center' });
+}
+const memoFit = (t) => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px`; };
+async function memoList(pick) {
+  const rec = R.chunks.length ? await memoRec(R.textHash) : null, list = $('#memoList');
+  const ms = [...(rec?.memos || [])].sort((a, b) => a.g - b.g || a.ts - b.ts);
+  list.textContent = '';
+  for (const m of ms) {
+    const li = make('li', m.id === pick ? 'memo-pick' : ''), acts = make('div', 'acts');
+    li.dataset.memo = m.id;
+    if (m.del) {
+      const g = make('div', 'gone', '消しました'), u = make('button', 'btn ghost small', '元に戻す');
+      u.type = 'button';
+      u.dataset.act = 'undo';
+      g.append(u);
+      li.append(g);
+      list.append(li);
+      continue;
+    }
+    const t = make('textarea');
+    t.rows = 1;
+    t.value = m.text;
+    t.setAttribute('aria-label', 'メモ（押すと書き直せます）');
+    for (const [act, label] of [['go', 'ここから聴く'], ['voice', '声を聞く'], ['del', '消す']]) { const b = make('button', 'btn ghost small', label); b.type = 'button'; b.dataset.act = act; acts.append(b); }
+    li.append(make('p', 'q', m.q), t, acts);
+    if (m.fixed) li.append(make('p', 'hint', '✓ 直しました'));
+    list.append(li);
+  }
+  const live = ms.filter((m) => !m.del).length, late = store.get('memoDirty', []).includes(R.textHash), wait = store.get('memoWait', []).length;
+  $('#memoInfo').textContent = `${!live ? 'この文章には、まだメモがありません。再生画面の「声のメモ」を押して、聴きながら声で話してください。' : late ? 'まだMacに届いていないメモがあります。つながったら、自動で送ります。' : 'メモはMacに届いています。'}${wait ? `まだ文字にしていない声が${wait}件あります。` : ''}`;
+  $('#memoAct').hidden = !live;
+}
+const memoPick = async (id) => { const rec = await memoRec(R.textHash); return { rec, m: rec?.memos.find((x) => x.id === id) }; };
+$('#memoList').addEventListener('input', (e) => { if (e.target.tagName === 'TEXTAREA') memoFit(e.target); });
+$('#memoList').addEventListener('change', async (e) => {
+  const { rec, m } = await memoPick(e.target.closest('li')?.dataset.memo), t = e.target.value.trim();
+  if (!m || t === m.text) return;
+  if (!t) { e.target.value = m.text; return; }
+  m.text = t;
+  m.edited = true;
+  await memoTurn(() => memoSave(rec));
+  memoRender();
+});
+$('#memoList').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-act]'), li = e.target.closest('li');
+  if (!b) return;
+  if (b.dataset.act === 'voice') unlock(memoEl); // 押した瞬間に、鳴らせるようにしておく
+  const { rec, m } = await memoPick(li.dataset.memo);
+  if (!m) return;
+  if (b.dataset.act === 'go') { memoDlg.close(); const s = memoSpot(m), d = memoDoc(); jumpTo(s.c, Math.max(0, (m.g - d.base[s.c]) / (d.parts[s.c].length || 1) - 0.005), true); return; }
+  if (b.dataset.act === 'voice') { memoVoice(m, b); return; }
+  m.del = b.dataset.act === 'del'; // 一覧を閉じるまでは「元に戻す」で戻せる
+  await memoTurn(() => memoSave(rec));
+  await memoList();
+  for (const t of $('#memoList').querySelectorAll('textarea')) memoFit(t);
+  memoRender();
+});
+memoDlg.addEventListener('close', async () => {
+  memoEl.pause();
+  const rec = R.textHash ? await memoRec(R.textHash) : null;
+  if (!rec?.memos.some((m) => m.del)) return;
+  rec.memos = rec.memos.filter((m) => !m.del);
+  await memoTurn(() => memoSave(rec, false));
+});
+// メモにした声を聞く（声はMacにしまってある）
+async function memoVoice(m, b) {
+  const label = b.textContent, go = memoHold();
+  b.disabled = true;
+  b.textContent = '受け取っています…';
+  let ok = false;
+  try {
+    const r = await macFetch(`/api/memo/voice/${R.textHash}/${m.id}`, {}, 30000);
+    if (r.ok) {
+      URL.revokeObjectURL(MEMO.url);
+      memoEl.src = MEMO.url = URL.createObjectURL(await r.blob());
+      await memoEl.play();
+      ok = true;
+    }
+  } catch { /* 下で知らせる */ }
+  b.disabled = false;
+  b.textContent = ok ? label : '声がありません';
+  if (ok) await new Promise((r) => { memoEl.onended = memoEl.onpause = r; });
+  go();
+}
+$('#memoBtn').addEventListener('click', () => { hideNotice(); if (MEMO.on) memoOff(); else memoOn(); });
+$('#memoOpen').addEventListener('click', () => memoOpen());
+$('#memoLineOpen').addEventListener('click', () => memoOpen());
+$('#memoClose').addEventListener('click', () => memoDlg.close());
+memoDlg.addEventListener('click', (e) => { if (e.target === memoDlg) memoDlg.close(); });
+$('#chunkList').addEventListener('click', (e) => { const b = e.target.closest('.memo[data-memo]'); if (b) memoOpen(b.dataset.memo); });
+$('#memoCopy').addEventListener('click', async (e) => {
+  const b = e.currentTarget, rec = await memoRec(R.textHash), ms = (rec?.memos || []).filter((m) => !m.del).sort((x, y) => x.g - y.g || x.ts - y.ts);
+  copyRaw(b, [`声のメモ：${R.title}`, ...ms.map((m, i) => `${i + 1}. 「${m.q}」の所 → ${m.text}`)].join('\n'));
+});
+
+// ---- 直した台本が届いたとき ----
+async function todokeCheck(force = false) {
+  if (!memoMac() || (!force && Date.now() - MEMO.todokeAt < 45000)) return;
+  MEMO.todokeAt = Date.now();
+  try {
+    const res = await macFetch(`/api/todoke?dev=${devId()}`, {}, 20000);
+    if (!res.ok) return;
+    const r = await res.json();
+    for (const [key, f] of Object.entries(r.fixed || {})) if (key in memoCounts()) { const rec = await memoRec(key); if (rec && memoFixed(rec, f)) await memoTurn(() => memoSave(rec, false)); }
+    let fresh = 0;
+    for (const it of r.items || []) {
+      if (typeof it.text !== 'string' || !it.text) continue;
+      if (!MEMO.todoke.some((x) => x.id === it.id)) { MEMO.todoke.push(it); fresh++; }
+      if (await todokeSave() == null) break; // しまえなかったら、受け取ったことにしない（画面には出す。次に開いたときに、また届く）
+      await memoPost('/api/todoke/got', { id: it.id, dev: devId() }, 20000);
+    }
+    if (!fresh) return;
+    memoLog(`直した台本が${fresh}件届いた`);
+    renderTodoke();
+    if ($('#editView').hidden) showNotice('直した台本が届きました。', '見る', () => { hideNotice(); showView('edit'); });
+  } catch { /* つながらないときは、次の機会に */ }
+}
+const todokeSave = () => idbStore('texts', 'readwrite', (s) => s.put(MEMO.todoke, 'todoke'));
+function renderTodoke() {
+  const box = $('#todokeBox');
+  box.hidden = !MEMO.todoke.length;
+  box.textContent = '';
+  for (const it of MEMO.todoke) {
+    const d = make('div', 'todoke-item'), p = make('p'), acts = make('div', 'actions');
+    d.dataset.id = it.id;
+    p.append(make('b', null, '直した台本が届きました'), make('small', null, `${it.title || ''}${it.changes?.length ? `（直した所 ${it.changes.length}か所）` : ''}`));
+    for (const [act, label, cls] of [['read', '読み上げる', 'primary'], ['queue', '順番待ちに入れる', 'ghost'], ['drop', '片づける', 'ghost']]) { const b = make('button', `btn ${cls} small`, label); b.type = 'button'; b.dataset.act = act; acts.append(b); }
+    d.append(p, acts);
+    box.append(d);
+  }
+}
+$('#todokeBox').addEventListener('click', async (e) => {
+  const act = e.target.closest('[data-act]')?.dataset.act, it = MEMO.todoke.find((x) => x.id === e.target.closest('.todoke-item')?.dataset.id);
+  if (!act || !it) return;
+  if (act === 'drop' && !confirm('この直した台本を片づけますか？（まだ履歴に入っていません）')) return;
+  if (act !== 'drop') {
+    if (!curKey()) { openSettings(needKeyMsg()); return; }
+    if (act === 'read') unlock(audio); else primeKeep();
+    const r = act === 'queue' ? await queueText(it.text, it.title) : { doc: await docFor(it.text, it.title) };
+    if (!r?.doc) { showNotice('この台本を開けませんでした。もう一度押してください。'); return; }
+    // どこを直したかの印を、新しい台本に付けておく
+    const key = hash(it.text);
+    try {
+      const rec = await memoNew(key, { doc: r.doc.id, title: r.doc.title });
+      rec.changes = it.changes || [];
+      await memoTurn(() => memoSave(rec, false));
+    } catch { /* 印がなくても、台本は聴ける */ }
+    if (act === 'read') {
+      // 入力欄に書きかけの文章（履歴にない文章）があれば、そのままにしておく
+      const old = textEl.value;
+      if (!old.trim() || old === R.text || await findDoc(old)) { textEl.value = it.text; store.set('text', it.text); }
+      hideNotice();
+      startReading(it.text, 0, 0, r.doc);
+    } else { queueSaid(r); if (r.doc.id === R.docId) memoRender(); }
+  }
+  MEMO.todoke = MEMO.todoke.filter((x) => x !== it);
+  renderTodoke();
+  todokeSave();
+});
+function memoMode() { $('#memoBtn').hidden = !memoMac(); }
+// 開いたとき：届いていた台本を出し、ためておいた声とメモを送る
+async function memoStart() {
+  memoMode();
+  if (WORKER_MODE) return;
+  const old = await idbStore('texts', 'readonly', (s) => s.get('todoke'));
+  if (Array.isArray(old)) { MEMO.todoke = old; renderTodoke(); }
+  const go = () => { if (document.hidden || !memoMac()) return; if (store.get('memoDirty', []).length) memoSync(); memoRetry(); todokeCheck(); };
+  setTimeout(go, 3000);
+  // メモがあるあいだは1分ごと、ないときは、開いたときと戻ってきたときだけ
+  setInterval(() => { if (Object.values(memoCounts()).some(Boolean) || store.get('memoWait', []).length) go(); }, 60000);
+  document.addEventListener('visibilitychange', () => setTimeout(go, 1500));
+  addEventListener('online', () => setTimeout(go, 1500));
+}
 
 /* ---------- 起動 ---------- */
 // 再生の記録：アプリを開いたこと。前回、再生中のままアプリが終わっていたら書いておく（画面を消している間にiPhoneに止められた等）
@@ -5620,7 +5979,7 @@ renderEngine();
 renderLimit();
 renderSleep();
 scheduleEstimate();
-renderKoeCard();
+memoStart();
 // 前に保存したWAVは、起動して少し落ち着いてから1つずつMP3に変える
 setTimeout(async () => { if (!store.get('wavScanned', false)) await findOldWav(); squeezeAll(); }, 3000);
 // Geminiの回数を、Macと持ち寄る（開いたときと、見ているあいだ2分ごと）
