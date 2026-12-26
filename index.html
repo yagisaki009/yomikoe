@@ -847,7 +847,7 @@ const CHUNKING = {
 };
 const CHUNK_VERSION = { xai: 1, vv: 1, gemini: 4, el: 6 };
 const chunkVersion = (engine) => (engine === 'gemini' && settings.saveCalls ? 5 : CHUNK_VERSION[engine]);
-const AHEAD = 3, PARALLEL = 2;
+const AHEAD = 3, AHEAD_VV = 6, PARALLEL = 2;
 const CHARS_PER_MIN = 330;
 const RATES = [0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5, 1.75, 2];
 const PREVIEW_TEXT = 'こんにちは。この声で、あなたの文章を読み上げます。';
@@ -2501,8 +2501,8 @@ const R = { chunks: [], chunkKeys: [], saved: new Set(), prefix: [], total: 0, i
 let silentUrl = null, waitUrl = null;
 
 /* ---------- 再生の記録（止まったときに、原因を調べるため） ---------- */
-// 段落の切りかわり・待った時間・失敗・画面を消していたか などを、この端末に400行まで残す。文章の中身は残さない
-const PLOG_MAX = 400;
+// 段落の切りかわり・待った時間・失敗・画面を消していたか などを、この端末に800行まで残す。文章の中身は残さない
+const PLOG_MAX = 800;
 let plogBuf = store.get('playLog', []);
 const hms = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`; };
 const visMark = () => (document.visibilityState === 'hidden' ? '［画面は裏］' : '');
@@ -2538,6 +2538,28 @@ function beat(force = false) {
   store.set('alive', { t: aliveAt, idx: R.idx, n: R.chunks.length, play: R.wantPlay, vis: document.visibilityState, src: audio.currentSrc === waitUrl ? '待ちの無音' : audio.currentSrc === gapUrl ? '話の間' : '声' });
 }
 
+// 画面を消しているあいだ、アプリを眠らせないために流す、音のない音。前は10秒の音をくり返していたが、終わりまで行って頭へ戻ると、
+// 流れているはずのまま固まって、二度と進まないことがある（2026-12-26、Safariと同じ部品で確かめた。止めて流し直しても直らない）。
+// 5分の音にして、終わりに着く前に、途中で頭へ戻す（これなら何回でも進む）
+const LONG = { sec: 300, turn: 200, late: 260 };
+let longBlob = null;
+const longUrl = () => URL.createObjectURL(longBlob ||= silentWav(LONG.sec * 1000));
+function longCare(now) {
+  if (waitUrl && audio.currentSrc === waitUrl && !audio.paused && audio.currentTime > LONG.turn) audio.currentTime = 0;
+  if (!keepAudio.paused && keepAudio.currentTime > LONG.turn) keepAudio.currentTime = 0;
+  // 声が鳴っている途中か（切れ目の近くでは、音のない音をさわらない）
+  const mid = R.wantPlay && !quiet() && !audio.paused && audio.duration - audio.currentTime > 3;
+  if (!holdAudio.paused && holdAudio.currentTime > (mid ? LONG.turn : LONG.late)) { holdAudio.currentTime = 0; holdT = -1; }
+  // 声は進んでいるのに、音のない音だけが進まない：固まっているので、読み込み直す
+  holdStill = mid && now - movedAt < 1500 && holdOn && !holdBad && !holdAudio.paused && !holdLive ? holdStill + 1 : 0;
+  if (holdStill < 5 || now - holdHealAt < 30000) return;
+  holdHealAt = now;
+  holdStill = 0;
+  if (++holdHeals <= 3) plog(`音のない音が進まないので、読み込み直す（${holdHeals}回目）${visMark()}`);
+  holdUp = false; // こちらで止める
+  holdAudio.pause();
+  holdStart();
+}
 function silentWav(ms = 200, rate = 8000) {
   const n = Math.round(rate * ms / 1000), buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
   const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
@@ -2547,19 +2569,86 @@ function silentWav(ms = 200, rate = 8000) {
   w(36, 'data'); v.setUint32(40, n * 2, true);
   return new Blob([buf], { type: 'audio/wav' });
 }
+
+/* ---------- 聞いているあいだ、音の出口を開けたままにする（2026-12-26） ---------- */
+// 画面を消して聞いているとき、段落の切れ目で止まることがあった（12/3 の記録）。iPhoneは、画面が裏のときに、鳴っている音が
+// 一つもなくなると、その場で音の出口を閉じて、アプリを眠らせる。段落の声が終わって次が鳴り出すまでの一瞬がそれに当たり、
+// 開け直すのが間に合わないと、次の段落の頭で止まったままになる。12/3 からは、段落の終わりの4秒だけ音のない音を重ねていたが、
+// 画面が裏のときに鳴らし始めるので失敗することがあり、一度つまずくと二度と使わない作りだった。
+// いまは、聞いているあいだずっと、次の2つで開けたままにする。止めたとき・聞き終えたときは、どちらもやめて元に戻す
+//  ① 音の使い方を「再生」に決めておく（おまかせのままだと、声が途切れるたびに閉じられる）
+//  ② 声とは別の要素で、音のない音を流し続ける。始めるのは押した瞬間（画面が表のうち）なので、裏で鳴らし始めなくてよい
+const holdAudio = new Audio();
+holdAudio.loop = true;
+// holdOn：開けておきたい／holdTill：押した直後の、まだ話が始まる前の猶予／holdAt：押さずに流し直した時刻／holdCutAt：外から止められた時刻
+// holdWait：外から止められた・流せなかったあと、次に流し直してよい時刻（ほかの音と取り合わないように、間をあける）
+// holdBad：声といっしょに鳴らせない端末だった／holdFail：流し始められなかった／holdLive：実際に進んでいる
+let holdUrl = null, holdOn = false, holdTill = 0, holdAt = 0, holdCutAt = 0, holdWait = 0, holdBad = false, holdFail = false, holdLive = false, holdT = -1, holdSaid = false, holdCuts = 0, holdUp = false, holdStill = 0, holdHeals = 0, holdHealAt = 0; // holdUp：流れているはず／holdStill：声は進むのに、こちらが進まない回数／holdHeals：読み込み直した回数
+let joinAt = 0; // 画面が裏のときに、段落の声が終わった時刻（つなぎ目の長さをはかる）
+// マイクを使うあいだ（声のメモ）は、「再生」に決めるとマイクが使えないので、おまかせにしておく
+function holdType(on) {
+  const s = navigator.audioSession, want = on && !MEMO.run ? 'playback' : 'auto';
+  try { if (s && s.type !== want) s.type = want; } catch { /* 変えられない */ }
+}
+const holdWord = () => `音のない音は${holdAudio.paused ? '止まっている' : '流れている'}・出口は${navigator.audioSession?.state || '分からない'}`;
+function holdStart(tap = false) {
+  if (tap) holdTill = Date.now() + 5000;
+  holdOn = true;
+  holdType(true);
+  if (holdBad || !holdAudio.paused) return;
+  if (!tap) {
+    if (holdUp) holdCut(); // 流れているはずなのに止まっている：たったいま、外から止められた（知らせは、このあと届く）
+    if (Date.now() < holdWait) return;
+    holdAt = Date.now();
+  }
+  holdCutAt = holdWait = 0;
+  holdUp = true;
+  holdUrl ||= longUrl();
+  holdAudio.src = holdUrl; // 止まっていたあとは、読み込み直してから流す（外したイヤホンなど、前の出口につながったままにしない）
+  holdAudio.play().then(() => {
+    holdFail = false;
+    if (!holdSaid) plog(`音の出口を開けたままにして流す（使い方=${navigator.audioSession?.type || '決められない'}・${holdWord()}）${visMark()}`);
+    holdSaid = true;
+    if (!holdOn) holdAudio.pause();
+  }, (e) => {
+    if (e?.name === 'AbortError') return;
+    if (!holdFail) plog(`音のない音を流せなかった（${e?.name || e}）${visMark()}`);
+    holdFail = true;
+    holdUp = false;
+    holdWait = Date.now() + 20000;
+  });
+}
+// 先に使い方を元に戻してから止める（ふつうに止めたときと同じように、iPhoneが出口を閉じられるように）
+function holdStop() {
+  holdTill = holdCutAt = holdWait = joinAt = 0;
+  holdUp = false;
+  if (!holdOn && holdAudio.paused) return;
+  holdOn = false;
+  holdType(false);
+  holdAudio.pause();
+}
+function holdSync() {
+  // 声が鳴っているはずなのに止まっている：外から止められたところかもしれないので、こちらから流し直さない（知らせが届いたら cutOff で止める）
+  if (holdOn && R.wantPlay && !R.waiting && !R.gap && !R.swapping && audio.paused) return;
+  if (R.wantPlay || R.gap || Date.now() < holdTill) { if (!holdOn || (holdAudio.paused && !holdCutAt)) holdStart(); }
+  else if (holdOn || !holdAudio.paused) holdStop(); // 電話などのあとに、iPhoneがこの音だけを鳴らし直したときも止める
+}
+function holdCut() { holdUp = false; holdCutAt = Date.now(); holdWait = holdCutAt + 3000; }
+holdAudio.addEventListener('pause', () => { if (holdUp && holdAudio.paused) holdCut(); }); // こちらで止めたのでなければ、外から止められた
+
 // iPhoneはタップの瞬間に一度鳴らした要素でないと、あとから自動で再生できない
 function unlock(el) {
+  if (el === audio) holdStart(true); // 声より先に始める（ロック画面には、あとから鳴らした声のほうが出る）
   silentUrl ||= URL.createObjectURL(silentWav());
   el.loop = false;
   el.src = silentUrl;
   el.play().catch(() => {});
-  if (el === audio) bridgeUnlock();
 }
 // 次の段落ができるのを待つ間は、音のない音をくり返し流しておく。
 // 何も鳴っていないと、画面を消して聞いているときにiPhoneがアプリを眠らせてしまい、段落の切れ目で再生が止まるため
 function startHush() {
   if (waitUrl && audio.currentSrc === waitUrl && !audio.paused) return;
-  waitUrl ||= URL.createObjectURL(silentWav(10000));
+  waitUrl ||= longUrl();
   R.hushing = true;
   audio.loop = true;
   audio.src = waitUrl;
@@ -2611,7 +2700,8 @@ function renderPlay() {
   $('#playIcon').setAttribute('d', R.wantPlay ? 'M6.5 5h4v14h-4zM13.5 5h4v14h-4z' : 'M8 5.2v13.6L19 12z');
   $('#playBtn').setAttribute('aria-label', R.wantPlay ? '一時停止' : '再生');
   $('#playBtn').classList.toggle('waiting', R.waiting && R.wantPlay);
-  syncKeepSafe();
+  syncKeepSafe(); // 保存を続けるための音が要るなら、先に始める（出口を閉じてからだと、裏では始められないことがある）
+  holdSync();
 }
 function setWaiting(on) {
   R.waiting = on;
@@ -2850,7 +2940,8 @@ function quietRetry(i, e) {
   return true;
 }
 // ElevenLabsの声で作るときは、聞かないかもしれない先の段落にクレジットを使わないよう、次の段落までにする
-const aheadNow = () => (R.profile?.engine === 'el' || (R.profile?.engine === 'gemini' && !geminiModel() && nextSub() === 'el') ? 1 : AHEAD);
+// VOICEVOXは無料なので多めに作っておき、外を歩いていて通信が切れても、しばらくは続くようにする
+const aheadNow = () => (R.profile?.engine === 'el' || (R.profile?.engine === 'gemini' && !geminiModel() && nextSub() === 'el') ? 1 : R.profile?.engine === 'vv' ? AHEAD_VV : AHEAD);
 function prefetch() {
   if (!R.ctrl || R.halted) return;
   let busy = 0;
@@ -2861,7 +2952,7 @@ function prefetch() {
 }
 function trimUrls() {
   for (const [i, u] of R.urls) {
-    if (i < R.idx - 1 || i > R.idx + AHEAD + 1) { URL.revokeObjectURL(u); R.urls.delete(i); R.loads.delete(i); markChunk(i, ''); }
+    if (i < R.idx - 1 || i > R.idx + Math.max(AHEAD, aheadNow()) + 1) { URL.revokeObjectURL(u); R.urls.delete(i); R.loads.delete(i); markChunk(i, ''); }
   }
 }
 
@@ -2874,6 +2965,10 @@ async function playIndex(i, offset = 0, frac = 0, play = true) {
   R.wantPlay = play;
   R.halted = false;
   R.finished = false;
+  const tries = headNext; // 鳴り出さないので鳴らし直すときは、何回目か
+  headNext = 0;
+  head = null;
+  if (play) holdStart();
   setNow(i);
   updateMedia();
   savePos();
@@ -2887,19 +2982,20 @@ async function playIndex(i, offset = 0, frac = 0, play = true) {
   const pending = load(i);
   if (!ready) prefetch(); // 待つ間に、次の段落も並べて作り始める
   if (i === R.chunks.length - 1) prepareNextStory();
-  let url;
+  let url, cut = false;
   try {
     url = await pending;
   } catch (e) {
     if (token !== R.token) return;
     if (e.name === 'AbortError') { if (R.ctrl && !R.ctrl.signal.aborted) playIndex(i, offset, frac, play); return; }
-    // 通信やGrokの一時的な不調なら、音のない音を流したまま10秒・20秒・30秒待って、もう一度作る（3回まで）
-    const n = (R.tries.get(i) || 0) + 1;
-    if (R.wantPlay && retryable(e) && n <= 3) {
+    // 通信やGrokの一時的な不調なら、音のない音を流したまま10秒・20秒・30秒待って、もう一度作る（3回まで）。
+    // 画面が裏のとき（ポケットの中など）は、お知らせを出しても見えないので、VOICEVOX（無料）なら、つながるまで30秒ごとに続ける（40回＝30分ほどまで）
+    const n = (R.tries.get(i) || 0) + 1, wait = Math.min(n, 3) * 10;
+    if (R.wantPlay && retryable(e) && n <= (document.hidden && R.profile?.engine === 'vv' ? 40 : 3)) {
       R.tries.set(i, n);
-      plog(`段落${i + 1} ${n * 10}秒後にもう一度作る（${n}回目）${visMark()}`);
+      plog(`段落${i + 1} ${wait}秒後にもう一度作る（${n}回目）${visMark()}`);
       $('#playerStatus').textContent = 'うまくつながらないので、少し待ってもう一度作ります…';
-      setTimeout(() => { if (token === R.token) playIndex(i, offset, frac, R.wantPlay); }, n * 10000);
+      setTimeout(() => { if (token === R.token) playIndex(i, offset, frac, R.wantPlay); }, wait * 1000);
       return;
     }
     R.wantPlay = false;
@@ -2909,6 +3005,7 @@ async function playIndex(i, offset = 0, frac = 0, play = true) {
     return;
   }
   if (token !== R.token || !url) return;
+  if (R.waiting && R.wantPlay && (holdCutAt || holdUp) && holdAudio.paused && audio.paused) cutOff('声を待つあいだに');
   if (R.waiting) plog(`段落${i + 1} ${Math.round((Date.now() - R.waitAt) / 1000)}秒待ってできた${R.wantPlay ? '' : '（止めてあるので流さない）'}${visMark()}`);
   setWaiting(false);
   R.swapping = true;
@@ -2917,21 +3014,30 @@ async function playIndex(i, offset = 0, frac = 0, play = true) {
   audio.defaultPlaybackRate = audio.playbackRate = settings.rate;
   if (offset || frac) {
     audio.addEventListener('loadedmetadata', () => {
+      if (token !== R.token) return; // 読み込めるまでに、ほかへ移っていた
       audio.currentTime = offset ? Math.min(offset, audio.duration || offset) : frac * (audio.duration || 0);
+      movedT = audio.currentTime;
+      if (head) head.t = -1; // 続きの位置へ移ったぶんを、鳴り出したと数えない
       renderProgress();
     }, { once: true });
   }
   if (R.wantPlay) {
+    head = { token, i, offset, frac, at: Date.now(), t: -1, n: tries, hid: document.hidden };
+    movedAt = Date.now();
+    movedT = 0;
     try { await audio.play(); }
     catch (e) {
+      // 鳴らし始めるところで、外から止められた（自分で止めたとき・ほかへ移ったときは、R.wantPlay か token が変わっている）
+      if (token === R.token && e.name === 'AbortError') cut = R.wantPlay && audio.paused && audio.currentSrc === url && (holdAudio.paused || Date.now() - holdAt > 1500);
       if (token === R.token && e.name !== 'AbortError') {
         plog(`段落${i + 1} 再生できなかった（${e.name}）${visMark()}`);
-        R.wantPlay = false;
-        showNotice('再生ボタンを押すと始まります。');
+        // 画面が裏のときは、押してもらえないので、headCheck が少し待ってから鳴らし直す
+        if (!document.hidden) { R.wantPlay = false; showNotice('再生ボタンを押すと始まります。'); }
       }
     }
   }
   R.swapping = false;
+  if (cut) cutOff('頭で');
   renderPlay();
   renderProgress();
   prefetch();
@@ -2944,10 +3050,10 @@ function togglePlay() {
   if (!R.chunks.length) return;
   plog(`${R.gap || R.wantPlay ? '一時停止' : '再生'}を押した${visMark()}`);
   // 次の話へ移る間に止めたら、そこで止まる（次の話へは行かない）
-  if (R.gap) { cancelGap(); audio.pause(); bridgeStop(); return; }
+  if (R.gap) { cancelGap(); audio.pause(); return; }
   if (R.wantPlay) {
     R.wantPlay = false;
-    bridgeStop();
+    holdStop();
     audio.loop = false;
     audio.pause();
     savePos();
@@ -2986,10 +3092,11 @@ function skip(sec) {
 // 音を鳴らさない短い音（iPhoneで鳴らせるようにする音と、話と話の間）を流しているか
 const quiet = () => audio.currentSrc === silentUrl || audio.currentSrc === gapUrl || (!!waitUrl && audio.currentSrc === waitUrl);
 audio.addEventListener('ended', () => {
-  if (document.hidden && (R.wantPlay || R.gap)) bridgeStart('段落が終わった');
   if (audio.currentSrc === gapUrl) { goNext(); return; }
   if (quiet() || !R.chunks.length || audio.currentSrc !== R.urls.get(R.idx)) return;
-  if (R.idx + 1 < R.chunks.length) { playIndex(R.idx + 1); return; }
+  head = null;
+  // 終わる瞬間に止めていたら（R.wantPlay が false）、次の段落の頭で、止まったままにする
+  if (R.idx + 1 < R.chunks.length) { joinAt = R.wantPlay && document.hidden && R.urls.has(R.idx + 1) ? Date.now() : 0; playIndex(R.idx + 1, 0, 0, R.wantPlay); return; }
   plog(`話の終わりまで流した${visMark()}`);
   R.finished = true;
   setNow(R.chunks.length);
@@ -2997,85 +3104,157 @@ audio.addEventListener('ended', () => {
   // 次の話へ続けるときは、ここで（何も待たずに）話と話の間の無音を流し始める。
   // 次の話を探している間に何も鳴っていないと、画面を消して聞いているときにiPhoneがアプリを眠らせ、
   // 1話ごとに止まっていた（2026-11-24）
-  const cont = beginGap();
+  const was = R.wantPlay, cont = was && beginGap();
   R.wantPlay = cont;
-  if (!cont) bridgeStop(); // 次の話へ行かないなら、つなぎ目の音も要らない
+  if (was && !cont) holdTill = Date.now() + 2000; // 次の話へ行かないなら閉じる。保存を続ける音に切れ目なく渡せるよう、2秒だけ待つ
   renderPlay();
   renderProgress();
   storyEnded(cont);
 });
 audio.addEventListener('pause', () => {
-  // つなぎ目の音を流し始めた直後に声が止まった：同時に鳴らせない端末なので、この仕組みはもう使わない
-  if (bridgeOn && Date.now() - bridgeAt < 1500 && !audio.ended && !quiet() && R.wantPlay && !R.swapping && !R.hushing && !R.waiting && audio.currentSrc === R.urls.get(R.idx)) {
-    bridgeOff = true;
-    store.set('bridgeOff', true);
-    bridgeStop();
-    plog(`段落のつなぎ目の音のない音で声が止まったので、この仕組みを使うのをやめた（声は鳴らし直す）${visMark()}`);
-    audio.play().catch(() => {});
-    return;
-  }
   // 話と話の間を、ロック画面や電話で止められたら、次の話へは行かない
   if (audio.currentSrc === gapUrl) { if (!audio.ended && R.gap) { plog(`話の間で止められた${visMark()}`); cancelGap(); } return; }
   // 段落ができるのを待つ間の無音を、ロック画面や電話で止められたら、できても流さない
   if (waitUrl && audio.currentSrc === waitUrl) {
     // 話と話の間で次の話を待っているときに、電話やほかの音で止められたら、次の話へは行かない
     if (R.gap && !R.hushing && !R.swapping) { plog(`話の間で止められた${visMark()}`); cancelGap(); return; }
-    if (!R.swapping && !R.hushing && R.wantPlay && R.waiting) { plog(`待っている間に止められた（ロック画面・電話など）${visMark()}`); keepBlocked = true; R.wantPlay = false; savePos(); renderPlay(); beat(true); }
+    if (!R.swapping && !R.hushing && R.wantPlay && R.waiting) { plog(`待っている間に止められた（ロック画面・電話など）${visMark()}`); keepBlocked = true; R.wantPlay = false; holdStop(); savePos(); renderPlay(); beat(true); }
     return;
   }
   // ロック画面や電話で止まったときは、こちらの状態も止める
-  if (audio.ended || R.swapping || quiet()) return;
-  if (R.wantPlay && !R.waiting) { plog(`段落${R.idx + 1} の途中で止められた（ロック画面・電話・ほかの音など）${visMark()}`); keepBlocked = true; R.wantPlay = false; savePos(); renderPlay(); beat(true); }
+  if (audio.ended || R.swapping || quiet() || !R.wantPlay || R.waiting) return;
+  // 音のない音を流し直した直後に、声だけが止まった：いっしょに鳴らせない端末かもしれない。電話・ほかの音・イヤホンの切れなら、
+  // 少し遅れて音のない音も止まるので、0.6秒待って見分ける（イヤホンが切れたのに、スピーカーから鳴らさないように）
+  if (holdOn && !holdAudio.paused && Date.now() - holdAt < 1500) {
+    const token = R.token;
+    setTimeout(() => {
+      if (token !== R.token || !R.wantPlay || !audio.paused) return;
+      if (holdAudio.paused) { cutOff('途中で'); return; }
+      holdBad = true;
+      holdUp = false;
+      holdAudio.pause();
+      plog(`音のない音を流すと声が止まるので、それは使わずに、声の続きを鳴らす${visMark()}`);
+      audio.play().catch(() => cutOff('途中で'));
+    }, 600);
+    return;
+  }
+  cutOff('途中で');
 });
+// 外から止められたので、こちらの状態も止める。勝手には鳴らし直さない（イヤホンが切れたときに、急にスピーカーから鳴らないように）。
+// 電話などが終わってiPhoneが続きを鳴らしたときは、下の play の知らせで、再生中に戻る
+function cutOff(where) {
+  plog(`段落${R.idx + 1} の${where}止められた（ロック画面・電話・ほかの音など・${holdWord()}）${visMark()}`);
+  keepBlocked = true;
+  R.wantPlay = false;
+  holdStop();
+  savePos();
+  renderPlay();
+  beat(true);
+}
+// 段落の頭で、声が本当に鳴り出したかを見張る（2026-12-26）。画面が裏のときは、鳴り出さなくても押してもらえないので、
+// 4秒たっても進まなければ、読み込み直して鳴らす（5回まで）。途中で止まったときは、ここでは何もしない。
+// 鳴らし直すのは、音のない音がちゃんと進んでいる（＝出口は開いている）ときだけ。外から止められたとき（電話・イヤホンが外れた など）や、
+// 両方とも進まないときは、鳴らし直さない（イヤホンが外れても、止まった知らせが来ないことがある。急にスピーカーから鳴らないように）
+let head = null, headNext = 0;
+const HEAD_WAIT = [4000, 4000, 8000, 15000, 30000, 30000]; // 最後の1つは、あきらめるまで
+function headMoved() {
+  if (!head || audio.paused || audio.seeking || audio.currentSrc !== R.urls.get(head.i)) return false;
+  const t = audio.currentTime;
+  if (head.t < 0 || t < head.t) { head.t = t; return false; }
+  return t > head.t + 0.1;
+}
+function headCheck(now) {
+  const h = head;
+  if (!h) return;
+  if (h.token !== R.token || !R.wantPlay || R.waiting || R.gap || audio.currentSrc !== R.urls.get(h.i) || headMoved()) { head = null; return; }
+  if (!document.hidden && !h.hid) return; // 画面を見ているときは、これまでどおり
+  // 鳴り出した知らせは来ているのに位置が進まないときは、知らせが遅れているだけかもしれないので、長めに待つ（鳴っている声を、頭から言い直さないように）
+  const wait = HEAD_WAIT[Math.min(h.n, HEAD_WAIT.length - 1)];
+  if (now - h.at < (h.on && !audio.paused ? Math.max(wait, 12000) : wait) || holdCutAt) return;
+  if (!holdLive && !holdBad && !holdFail) {
+    if (!document.hidden) { cutOff('頭で'); return; } // 画面を見ているなら、止まった状態にそろえる（1回押せば続く）
+    if (!h.said) plog(`段落${h.i + 1} の頭で、声も音のない音も進まない（${holdWord()}）${visMark()}`);
+    h.said = true;
+    return;
+  }
+  if (h.n >= HEAD_WAIT.length - 1) {
+    plog(`段落${h.i + 1} は、${h.n}回鳴らし直しても鳴り出さないので止めた${visMark()}`);
+    head = null;
+    R.wantPlay = false;
+    holdStop();
+    audio.pause();
+    savePos();
+    renderPlay();
+    beat(true);
+    showNotice('再生ボタンを押すと始まります。');
+    return;
+  }
+  plog(`段落${h.i + 1} の頭で鳴り出さないので、鳴らし直す（${h.n + 1}回目・${audio.paused ? '止まっている' : '鳴っているはず'}・読み込み ${audio.readyState}・${holdWord()}）${visMark()}`);
+  headNext = h.n + 1;
+  playIndex(h.i, h.offset, h.frac);
+}
+// ロック画面・イヤホンの「再生」を押されたとき、再生中のはずなのに声が進んでいなければ、鳴らし直す（前は、何も起きなかった）
+let movedAt = 0, movedT = -1; // 声が最後に進んだ時刻と、その位置
+function seeMove() { if (audio.currentTime !== movedT) { movedT = audio.currentTime; movedAt = Date.now(); } }
+function wakeVoice() {
+  if (R.waiting || R.gap || !R.chunks.length) return;
+  seeMove();
+  if (Date.now() - movedAt < 2500) return;
+  const h = head, at = audio.currentSrc === R.urls.get(R.idx) ? audio.currentTime || 0 : 0;
+  plog(`再生中のはずなのに声が進んでいないので、鳴らし直す（段落${R.idx + 1}・${at.toFixed(1)}秒・${holdWord()}）${visMark()}`);
+  if (!holdLive) holdAudio.pause(); // 音のない音も進んでいなければ、出口ごと読み込み直す
+  unlock(audio);
+  if (h && at <= h.offset + 0.3) playIndex(R.idx, h.offset, h.frac); else playIndex(R.idx, at);
+}
+// 画面が裏のときの、段落のつなぎ目の長さ（声が終わってから、次の声が鳴り出すまで）。直ったかを記録で確かめるため
+let joinN = 0, joinMax = 0;
+audio.addEventListener('playing', () => {
+  if (head && audio.currentSrc === R.urls.get(head.i)) head.on = true;
+  if (!joinAt || quiet()) return;
+  const sec = (Date.now() - joinAt) / 1000;
+  joinAt = 0;
+  joinN++;
+  joinMax = Math.max(joinMax, sec);
+  if (sec > 3) plog(`段落のつなぎ目が${sec.toFixed(1)}秒あいた${visMark()}`);
+});
+// 音の出口が、電話やほかのアプリの音で取られた・戻った（止まったわけを調べるため）
+try { navigator.audioSession?.addEventListener?.('statechange', () => { if (R.chunks.length) plog(`音の出口の様子が変わった${navigator.audioSession.state ? `：${navigator.audioSession.state}` : ''}（${R.wantPlay ? '再生中' : '止めている'}・${audio.paused ? '止まっている' : '鳴っている'}）${visMark()}`); }); } catch { /* 使えない */ }
 // 「再生中」なのに音が5秒進まないときは、止まった状態にそろえる（2026-12-02）。iPhoneでBluetoothを外すと、
 // 止まった知らせが来ないまま、音だけ出なくなることがある（WebKitの不具合 213854）。画面は「再生中」のままなので、
 // 再生ボタンを押すと一時停止になってしまい、2回押さないと戻らなかった。勝手には鳴らし直さない（外したイヤホンの代わりに、急にスピーカーから鳴らないように）
-// 画面を消して聞いているとき、段落の切れ目で止まることがある（2026-12-03 夜の記録）。次の段落へ移った直後に
-// アプリごと眠らされ、画面を表に戻すまで続きが鳴らなかった。前の段落が終わって次が鳴り出すまでの一瞬、何も鳴っていないと、
-// iPhoneがアプリを眠らせるため。画面が裏のときは、段落の終わりが近づいたら別の要素で音のない音を流し始め、
-// 次の段落が鳴り出したら止める（つなぎ目で音を途切れさせない）
-const bridgeAudio = new Audio();
-bridgeAudio.loop = true;
-let bridgeUrl = null, bridgeOn = false, bridgeAt = 0, bridgeOff = store.get('bridgeOff', false);
-// タップの中で一度鳴らしておく（iPhoneは、タップで鳴らしたことのある要素でないと、あとから鳴らせない）
-function bridgeUnlock() {
-  if (bridgeOff || bridgeOn) return;
-  bridgeUrl ||= URL.createObjectURL(silentWav(10000));
-  if (bridgeAudio.src !== bridgeUrl) bridgeAudio.src = bridgeUrl;
-  bridgeAudio.play().then(() => { if (!bridgeOn) bridgeAudio.pause(); }, () => {});
-}
-function bridgeStart(why) {
-  if (bridgeOff || bridgeOn) return;
-  bridgeUrl ||= URL.createObjectURL(silentWav(10000));
-  if (bridgeAudio.src !== bridgeUrl) bridgeAudio.src = bridgeUrl;
-  bridgeOn = true;
-  bridgeAt = Date.now();
-  bridgeAudio.play().catch((e) => {
-    if (!bridgeOn) return;
-    bridgeOn = false;
-    if (e?.name !== 'AbortError') plog(`段落のつなぎ目の音のない音を流せなかった（${why}・${e?.name || e}）${visMark()}`);
-  });
-}
-function bridgeStop(why = '') {
-  if (!bridgeOn) return;
-  bridgeOn = false;
-  bridgeAudio.pause();
-  const s = (Date.now() - bridgeAt) / 1000;
-  if (s > 10) plog(`段落のつなぎ目の音のない音を${Math.round(s)}秒流して止めた${why ? `（${why}）` : ''}${visMark()}`);
-}
-// 次の段落（または話と話の間の音）が鳴り出したら止める
-audio.addEventListener('playing', () => bridgeStop());
-let stallT = -1, stallAt = 0;
+let stallT = -1, stallAt = 0, roundAt = Date.now(), blankAt = 0;
 setInterval(() => {
-  // 聞くのをやめた・長く鳴り出さないときは、つなぎ目の音も止める（電池のため）
-  if (bridgeOn && (!R.wantPlay && !R.gap)) bridgeStop('聞くのをやめた');
-  else if (bridgeOn && Date.now() - bridgeAt > 120000) bridgeStop('2分たっても次が鳴り出さない');
+  const now = Date.now();
+  // 押したときの音のない音のまま、10秒たっても次が始まらない（開こうとした話の文章を読み出せなかった など）：止まった状態にそろえる
+  if (!(R.wantPlay && !R.waiting && !R.gap && !R.swapping && silentUrl && audio.currentSrc === silentUrl)) blankAt = 0;
+  else if (!blankAt) blankAt = now;
+  else if (now - blankAt > 10000) {
+    plog(`始められなかったので、止まった状態にした${visMark()}`);
+    blankAt = 0;
+    R.wantPlay = false;
+    holdStop();
+    renderPlay();
+  }
+  if (now - roundAt > 15000 && head) head.at = now; // 眠らされていて、いま起きたところなら、ここから数え直す
+  roundAt = now;
+  holdLive = !holdAudio.paused && holdAudio.currentTime !== holdT;
+  holdT = holdAudio.currentTime;
+  seeMove();
+  longCare(now);
+  // 音のない音が外から止められた：声も止まっていれば、いっしょに止められた（電話・ほかの音・イヤホンの切れ）。声が鳴っていれば、流し直す
+  if (holdCutAt && now - holdCutAt > 1500) {
+    holdCutAt = 0;
+    if (R.wantPlay && !R.gap && audio.paused) cutOff(R.waiting ? '声を待つあいだに' : '切れ目で');
+    else if (R.wantPlay && holdAudio.paused && ++holdCuts <= 3) plog(`音のない音だけが止められたので、流し直す（${holdCuts}回目）${visMark()}`);
+  }
+  holdSync();
+  headCheck(now);
   // 画面を消している・ほかのアプリにいるときは見張らない（2026-12-03 夜）。裏では音の位置の知らせが遅れることがあり、
   // 段落の終わりで「進まない」と思って止めてしまうおそれがあるため。段落の終わり（残り0.5秒より後）も見張らない
   const on = !document.hidden && R.wantPlay && !R.waiting && !R.swapping && !R.gap && !audio.paused && !audio.ended && !quiet() && !!audio.currentSrc && audio.currentSrc === R.urls.get(R.idx)
     && !(audio.duration && audio.currentTime >= audio.duration - 0.5);
-  if (!on || audio.currentTime !== stallT) { stallT = on ? audio.currentTime : -1; stallAt = Date.now(); return; }
-  if (Date.now() - stallAt < 5000) return;
+  if (!on || audio.currentTime !== stallT) { stallT = on ? audio.currentTime : -1; stallAt = now; return; }
+  if (now - stallAt < 5000) return;
   plog(`段落${R.idx + 1} 再生中なのに${audio.currentTime.toFixed(1)}秒から進まないので、止まった状態にした（読み込み ${audio.readyState}・通信 ${audio.networkState}）${visMark()}`);
   stallT = -1;
   R.wantPlay = false;
@@ -3095,7 +3274,7 @@ setInterval(() => {
 // 音の出口（Bluetooth・スピーカーなど）が変わったことが分かれば、記録に残す（iPhoneでは知らせが来ないこともある）
 try { navigator.mediaDevices?.addEventListener?.('devicechange', () => plog(`音の出口が変わったと知らせが来た（${R.wantPlay ? '再生中' : '止めている'}・${audio.paused ? '止まっている' : '鳴っている'}）${visMark()}`)); } catch { /* 使えない */ }
 audio.addEventListener('play', () => {
-  if (quiet()) return;
+  if (quiet() || audio.paused) return; // 止まっている：この知らせが届く前に、もう止めていた
   audio.playbackRate = settings.rate;
   if (!R.wantPlay) { R.wantPlay = true; renderPlay(); }
 });
@@ -3103,8 +3282,8 @@ audio.addEventListener('timeupdate', () => {
   checkSleep(); // 裏で動いているときは時計が遅れることがあるので、鳴っているあいだはここでも確かめる
   beat();
   if (quiet()) return;
-  if (document.hidden && R.wantPlay && audio.duration && audio.currentSrc === R.urls.get(R.idx)
-    && (audio.duration - audio.currentTime) / (audio.playbackRate || 1) < 4) bridgeStart('段落の終わりが近い');
+  seeMove();
+  if (headMoved()) head = null; // 鳴り出した
   renderProgress();
   if (Date.now() - R.savedAt > 5000) savePos();
 });
@@ -3164,7 +3343,7 @@ $('#rateBtn').addEventListener('click', () => {
   renderProgress();
 });
 if ('mediaSession' in navigator) {
-  const handlers = { play: () => { plog('ロック画面などの「再生」'); if (!R.wantPlay) togglePlay(); }, pause: () => { plog('ロック画面などの「一時停止」'); if (R.wantPlay || R.gap) togglePlay(); else stopKeepByUser(); }, previoustrack: () => { plog('ロック画面などの「前へ」'); prev(); }, nexttrack: () => { plog('ロック画面などの「次へ」'); next(); } };
+  const handlers = { play: () => { plog('ロック画面などの「再生」'); if (!R.wantPlay) togglePlay(); else wakeVoice(); }, pause: () => { plog('ロック画面などの「一時停止」'); if (R.wantPlay || R.gap) togglePlay(); else stopKeepByUser(); }, previoustrack: () => { plog('ロック画面などの「前へ」'); prev(); }, nexttrack: () => { plog('ロック画面などの「次へ」'); next(); } };
   for (const [action, fn] of Object.entries(handlers)) { try { navigator.mediaSession.setActionHandler(action, fn); } catch {} }
 }
 
@@ -3260,6 +3439,7 @@ function startNext({ doc, text }) {
 function cancelGap() {
   R.gap = null;
   R.wantPlay = false;
+  holdStop();
   renderPlay();
   renderProgress();
 }
@@ -4246,7 +4426,7 @@ const keepNeeded = () => settings.bgSave && saverBusy() && !saverStuck() && !pla
 function keepPlay(why) {
   keepWant = true;
   if (!keepAudio.paused) { updateKeepMedia(); return; }
-  keepUrl ||= URL.createObjectURL(silentWav(10000));
+  keepUrl ||= longUrl();
   if (keepAudio.src !== keepUrl) keepAudio.src = keepUrl;
   keepAudio.loop = true;
   keepAudio.play().then(() => {
@@ -5124,6 +5304,7 @@ async function plogHead() {
     `今日のGemini：${geminiQuota().rows.map((r) => `${MODEL_NAME[r.m]} ${r.used}/${r.limit}回${r.gone ? '（使い切り）' : ''}`).join('・')}${geminiOthers().at ? `（ほかの端末の分も足した・${hms(geminiOthers().at)}）` : '（この端末の分だけ）'}`,
     `保存の場所：${space}・保存の上限${settings.cacheGB}GB・つながり=${dbBroken ? `おかしい（${hms(dbBroken)}）` : 'ふつう'}`,
     `順番待ち：残り${saver.queue.length}話${saver.job ? `・作っている話 ${saver.job.done}/${saver.job.n}段落` : ''}${saver.paused ? `・止めている（${saver.paused}）` : ''}`,
+    `画面が裏のときの段落のつなぎ目：${joinN}回・いちばん長くて${joinMax.toFixed(1)}秒（アプリを開いてから）・音のない音だけ止められた=${holdCuts}回・固まって読み込み直した=${holdHeals}回・音のない音=${holdBad ? '声とぶつかるので使わない' : holdFail ? '流せない' : '使う'}・使い方=${navigator.audioSession?.type || '決められない'}・12/3の手当て=${store.get('bridgeOff', false) ? '途中で切れていた' : '切れていなかった'}`,
   ];
 }
 const plogText = async () => [...await plogHead(), '', ...plogBuf].join('\n');
@@ -5340,6 +5521,7 @@ function memoMicClose() {
   run.ctx?.close().catch(() => {});
   // マイクを切ったあとも、音の質が落ちたままになることがあるので、いったん「聴くだけ」にしてから「おまかせ」に戻す
   if (navigator.audioSession) { try { navigator.audioSession.type = 'playback'; navigator.audioSession.type = 'auto'; } catch { /* 変えられない */ } }
+  holdType(holdOn); // 聞いている途中なら、また「再生」に決めておく
   $('#memoLevel').style.width = '0';
   $('#memoMeter').classList.remove('voice');
 }
@@ -5362,6 +5544,7 @@ function memoHold() {
 async function memoMic() {
   if (MEMO.run) return;
   const run = MEMO.run = { raw: [], n: 0, from: 0, rate: 0, over: false, ready: 0, then: null };
+  holdType(holdOn); // マイクを使うので、音の使い方を「再生」に決めるのをやめる
   memoBar();
   memoWarm();
   try { await memoMicOpen(run); } catch (e) { if (!run.over) memoFail(e); }
