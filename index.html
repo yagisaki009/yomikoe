@@ -754,7 +754,7 @@ input, select, textarea {
         <p id="plogCount" class="usage"></p>
         <button type="button" id="plogCopy" class="btn ghost small">記録をコピー</button>
       </div>
-      <p class="hint">再生が止まったときの様子（段落の切りかわり・待った時間・作れなかった理由・画面を消していたか など）を、この端末に残しています。止まったら、ここでコピーして、Claudeとのチャットに貼り付けてください。文章の中身やキーは残していません。</p>
+      <p class="hint">再生が止まったときの様子（段落の切りかわり・待った時間・作れなかった理由・画面を消していたか など）を、この端末に残しています。Macの合言葉が入っていれば、よみこえを開いたときに自分のMacへも送るので、貼り付けなくても、Claudeが見て調べられます。文章の中身やキーは残していません。</p>
     </section>
   </div>
 </dialog>
@@ -2510,6 +2510,25 @@ function plog(msg) {
   plogBuf.push(`${hms(Date.now())} ${msg}`);
   if (plogBuf.length > PLOG_MAX) plogBuf = plogBuf.slice(-PLOG_MAX);
   store.set('playLog', plogBuf); // アプリが急に止められても残るよう、すぐ書く
+  plogSoon();
+}
+// 止まったわけをすぐ調べられるように、新しい記録は自分のMacにも送る（2026-12-26）。画面を見ているあいだだけ・2秒半ずつまとめて。
+// 裏にいるあいだの分は、次に開いたときに届く。文章の中身とキーは入っていない
+let plogT = 0;
+function plogSoon() {
+  if (plogT || document.hidden) return;
+  plogT = setTimeout(() => { plogT = 0; plogSend(); }, 2500);
+}
+async function plogSend() {
+  if (WORKER_MODE || !macParts() || !plogBuf.length) return;
+  const last = plogBuf[plogBuf.length - 1], sent = store.get('plogSent', '');
+  if (sent === last) return;
+  // 前に送った所の少し前から送る（Macの側で、重なる所を見つけてつなぐ）
+  const from = Math.max(0, plogBuf.lastIndexOf(sent) - 30), lines = plogBuf.slice(from);
+  try {
+    const res = await macFetch('/api/plog', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dev: devId(), head: (await plogHead()).join('\n'), lines }) });
+    if (res.ok) store.set('plogSent', last);
+  } catch { /* つながらないときは、次の記録のときに */ }
 }
 // 再生中は15秒ごとに「生きている」印を残す。次に開いたとき、再生中のまま終わっていたら記録に書く
 let aliveAt = 0;
@@ -3064,6 +3083,14 @@ setInterval(() => {
   savePos();
   renderPlay();
   beat(true);
+}, 1000);
+// 聞いている途中でアプリごと眠らされたら、その長さを記録に残す（1秒ごとの見回りが15秒より長く来ず、声もその分進んでいないとき）
+let tickAt = Date.now(), tickT = 0;
+setInterval(() => {
+  const now = Date.now(), gap = now - tickAt, t = audio.currentTime || 0;
+  if (gap > 15000 && (R.wantPlay || R.gap) && (t - tickT) * 1000 < gap / 3) plog(`${hms(now - gap)} から${Math.round(gap / 1000)}秒のあいだ、アプリが眠っていた（段落${R.idx + 1}・${audio.paused ? '止まっている' : '鳴っている'}・${quiet() ? '音のない音' : `${t.toFixed(1)}秒の所`}）${visMark()}`);
+  tickAt = now;
+  tickT = t;
 }, 1000);
 // 音の出口（Bluetooth・スピーカーなど）が変わったことが分かれば、記録に残す（iPhoneでは知らせが来ないこともある）
 try { navigator.mediaDevices?.addEventListener?.('devicechange', () => plog(`音の出口が変わったと知らせが来た（${R.wantPlay ? '再生中' : '止めている'}・${audio.paused ? '止まっている' : '鳴っている'}）${visMark()}`)); } catch { /* 使えない */ }
@@ -5082,7 +5109,7 @@ $('#expClose').addEventListener('click', () => { expDlg.close(); exportClosed();
 expDlg.addEventListener('close', exportClosed);
 
 /* ---------- 再生の記録をコピー ---------- */
-async function plogText() {
+async function plogHead() {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const subs = subOrder().filter((id) => SUBS[id].ready()).map((id) => SUBS[id].name).join('→') || 'なし';
   const model = settings.engine === 'gemini' ? (geminiModel() ? `${MODEL_NAME[geminiModel()]}が使える` : '今日の分は使い切り') : '';
@@ -5097,10 +5124,9 @@ async function plogText() {
     `今日のGemini：${geminiQuota().rows.map((r) => `${MODEL_NAME[r.m]} ${r.used}/${r.limit}回${r.gone ? '（使い切り）' : ''}`).join('・')}${geminiOthers().at ? `（ほかの端末の分も足した・${hms(geminiOthers().at)}）` : '（この端末の分だけ）'}`,
     `保存の場所：${space}・保存の上限${settings.cacheGB}GB・つながり=${dbBroken ? `おかしい（${hms(dbBroken)}）` : 'ふつう'}`,
     `順番待ち：残り${saver.queue.length}話${saver.job ? `・作っている話 ${saver.job.done}/${saver.job.n}段落` : ''}${saver.paused ? `・止めている（${saver.paused}）` : ''}`,
-    '',
-    ...plogBuf,
-  ].join('\n');
+  ];
 }
+const plogText = async () => [...await plogHead(), '', ...plogBuf].join('\n');
 $('#plogCopy').addEventListener('click', (e) => copyRaw(e.currentTarget, plogText()));
 
 /* ---------- 声のメモ（2026-12-25） ---------- */
