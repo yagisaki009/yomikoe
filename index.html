@@ -504,9 +504,7 @@ input, select, textarea {
       <h1>ブックマーク</h1>
       <span aria-hidden="true"></span>
     </div>
-    <p class="hint hist-note">再生画面のしおりのマークを押すと、聞いている話がここに残ります（アルバムは、その話だけ）。目次の各話のしおりのマークでも付けられます。押すと、その話の頭から聞けます。もう一度しおりのマークを押すと、ブックマークが外れます。</p>
-    <p id="marksEmpty" class="hist-empty" hidden>まだブックマークはありません。<br>再生画面のしおりのマークを押すと、聞いている話がここに残ります。</p>
-    <div id="marksExp" hidden>
+    <div id="marksExp">
       <button type="button" id="marksExpBtn" class="btn ghost small">ブックマークした話を書き出す</button>
       <p id="marksExpInfo" class="hint" aria-live="polite" hidden></p>
       <div id="marksExpActs" class="hist-actions" hidden>
@@ -514,6 +512,8 @@ input, select, textarea {
         <button type="button" id="marksExpCopy" class="btn ghost small">まとめてコピー</button>
       </div>
     </div>
+    <p class="hint hist-note">再生画面のしおりのマークを押すと、聞いている話がここに残ります（アルバムは、その話だけ）。目次の各話のしおりのマークでも付けられます。押すと、その話の頭から聞けます。もう一度しおりのマークを押すと、ブックマークが外れます。</p>
+    <p id="marksEmpty" class="hist-empty" hidden>まだブックマークはありません。<br>再生画面のしおりのマークを押すと、聞いている話がここに残ります。</p>
     <ul id="marksList" class="hist"></ul>
   </section>
 </main>
@@ -5300,7 +5300,6 @@ async function renderMarks() {
   const live = marks.filter((m) => docs.has(m.doc));
   if (live.length !== marks.length) { marks = live; saveMarks(); }
   resetMarksExp();
-  $('#marksExp').hidden = !marks.length;
   const list = $('#marksList');
   list.textContent = '';
   $('#marksEmpty').hidden = marks.length > 0;
@@ -5352,7 +5351,7 @@ $('#marksExpBtn').addEventListener('click', async (e) => {
   try {
     marksExp = await buildMarksRaw();
     const { count, chars, missing, same } = marksExp;
-    info.textContent = (count ? `${count}話（${fmtNum(chars)}字）をまとめました。下のボタンで保存できます。` : '書き出せる文章がありませんでした。')
+    info.textContent = (count ? `${count}話（${fmtNum(chars)}字）をまとめました。下のボタンで保存できます。` : marks.length ? '書き出せる文章がありませんでした。' : 'ブックマークがまだありません。再生画面の下のしおりのマークを押すと、聞いている話に付きます。')
       + (same ? `同じ文章の${same}件は、1つにまとめました。` : '') + (missing.length ? `文章が見つからなかった話が${missing.length}件あります（${missing.slice(0, 5).join('、')}${missing.length > 5 ? ' ほか' : ''}）。` : '');
     $('#marksExpActs').hidden = !count;
   } catch { info.textContent = '書き出せませんでした。もう一度押してください。'; }
@@ -5579,6 +5578,7 @@ async function plogHead() {
     `声：${ENGINE_NAME[settings.engine]}${model ? `（${model}）` : ''}・1話を1回で作る=${settings.saveCalls ? 'オン' : 'オフ'}・予備の順=${subs}・今日使えない予備=${subNames(subsOut()) || 'なし'}・話が終わったら次へ=${settings.autoNext ? 'オン' : 'オフ'}`,
     `今日のGemini：${geminiQuota().rows.map((r) => `${MODEL_NAME[r.m]} ${r.used}/${r.limit}回${r.gone ? '（使い切り）' : ''}`).join('・')}${geminiOthers().at ? `（ほかの端末の分も足した・${hms(geminiOthers().at)}）` : '（この端末の分だけ）'}`,
     `保存の場所：${space}・保存の上限${settings.cacheGB}GB・つながり=${dbBroken ? `おかしい（${hms(dbBroken)}）` : 'ふつう'}`,
+    `ブックマーク：${marks.length}件・まとめて書き出すボタン=${$('#marksExpBtn') ? 'ある' : 'ない'}`,
     `順番待ち：残り${saver.queue.length}話${saver.job ? `・作っている話 ${saver.job.done}/${saver.job.n}段落` : ''}${saver.paused ? `・止めている（${saver.paused}）` : ''}`,
     `画面が裏のときの段落のつなぎ目：${joinN}回・いちばん長くて${joinMax.toFixed(1)}秒（アプリを開いてから）・音のない音だけ止められた=${holdCuts}回・固まって読み込み直した=${holdHeals}回・音のない音=${holdBad ? '声とぶつかるので使わない' : holdFail ? '流せない' : '使う'}・使い方=${navigator.audioSession?.type || '決められない'}・12/3の手当て=${store.get('bridgeOff', false) ? '途中で切れていた' : '切れていなかった'}`,
   ];
