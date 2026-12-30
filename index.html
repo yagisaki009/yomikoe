@@ -191,6 +191,9 @@ body.has-player main { padding-bottom: 190px; }
 .btn.ok { color: var(--accent); border-color: var(--accent); font-weight: 700; }
 
 /* ブックマーク */
+#marksExp { margin: 14px 0 20px; }
+#marksExp .hint { margin: 12px 0; }
+#marksExp .hist-actions { justify-content: flex-start; }
 .rate.mark-btn { justify-content: center; width: 36px; padding: 0; color: var(--muted); }
 .mark-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round; }
 .rate.mark-btn.on { color: var(--accent); border-color: var(--accent); }
@@ -503,6 +506,14 @@ input, select, textarea {
     </div>
     <p class="hint hist-note">再生画面のしおりのマークを押すと、聞いている話がここに残ります（アルバムは、その話だけ）。目次の各話のしおりのマークでも付けられます。押すと、その話の頭から聞けます。もう一度しおりのマークを押すと、ブックマークが外れます。</p>
     <p id="marksEmpty" class="hist-empty" hidden>まだブックマークはありません。<br>再生画面のしおりのマークを押すと、聞いている話がここに残ります。</p>
+    <div id="marksExp" hidden>
+      <button type="button" id="marksExpBtn" class="btn ghost small">ブックマークした話を書き出す</button>
+      <p id="marksExpInfo" class="hint" aria-live="polite" hidden></p>
+      <div id="marksExpActs" class="hist-actions" hidden>
+        <button type="button" id="marksExpShare" class="btn ghost small">ファイルにして保存・送る</button>
+        <button type="button" id="marksExpCopy" class="btn ghost small">まとめてコピー</button>
+      </div>
+    </div>
     <ul id="marksList" class="hist"></ul>
   </section>
 </main>
@@ -4143,9 +4154,8 @@ $('#exportAllBtn').addEventListener('click', async (e) => {
   btn.disabled = false;
   btn.textContent = '貼った原文を全部つなげる';
 });
-$('#exportAllShare').addEventListener('click', async () => {
-  if (!exportAll) return;
-  const f = exportAll.file;
+$('#exportAllShare').addEventListener('click', () => { if (exportAll) shareFile(exportAll.file); });
+async function shareFile(f) {
   // iPhoneの「共有」から、ファイルに保存・AirDrop・メールなどに送れる。使えないときは普通にダウンロードする
   if (navigator.canShare?.({ files: [f] })) {
     try { await navigator.share({ files: [f], title: f.name }); return; } catch (err) { if (err?.name === 'AbortError') return; }
@@ -4157,7 +4167,7 @@ $('#exportAllShare').addEventListener('click', async () => {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
-});
+}
 $('#exportAllCopy').addEventListener('click', (e) => { if (exportAll) copyRaw(e.currentTarget, exportAll.text); });
 
 $('#openHistory').addEventListener('click', () => showView('history'));
@@ -5289,6 +5299,8 @@ async function renderMarks() {
   // 履歴から消した話のブックマークは残さない
   const live = marks.filter((m) => docs.has(m.doc));
   if (live.length !== marks.length) { marks = live; saveMarks(); }
+  resetMarksExp();
+  $('#marksExp').hidden = !marks.length;
   const list = $('#marksList');
   list.textContent = '';
   $('#marksEmpty').hidden = marks.length > 0;
@@ -5312,6 +5324,43 @@ async function renderMarks() {
   // 「原文をコピー」をすぐコピーできるよう、文章を先に読んでおく
   for (const id of new Set(marks.map((m) => m.doc))) if (!rawCache.has(id)) textGet(id).then((t) => { if (typeof t === 'string') rawCache.set(id, t); }, () => {});
 }
+// ブックマークした話の文章だけを、一覧と同じ順に1つのファイルへつなげる（アルバムは、その話の所だけ。貼ったままの形）
+let marksExp = null;
+function resetMarksExp() { marksExp = null; $('#marksExpInfo').hidden = true; $('#marksExpActs').hidden = true; }
+const markText = (m, t) => (m.eps > 1 && m.rawStart != null ? rawLines(t, m.rawStart, m.rawEnd) : t);
+async function buildMarksRaw() {
+  const docs = new Map((await docAll()).map((d) => [d.id, d])), items = [], missing = [], seen = new Set();
+  let same = 0;
+  for (const m of [...marks].sort((a, b) => b.ts - a.ts)) {
+    const d = docs.get(m.doc), album = m.eps > 1 && m.ep >= 0, title = m.epTitle || d?.title || m.title || '（無題）';
+    const raw = rawCache.get(m.doc) ?? (await textGet(m.doc).catch(() => null)), t = typeof raw === 'string' ? markText(m, raw) : '';
+    if (!t.trim()) { missing.push(title); continue; }
+    if (seen.has(t)) { same++; continue; }
+    seen.add(t);
+    items.push({ title, from: album ? `${d?.title || m.title} の第${m.ep + 1}話` : '', at: m.ts, text: t });
+  }
+  const mark = '◆◆◆◆◆ ブックマークした話 ◆◆◆◆◆', n = items.length, now = Date.now(), d = new Date(now);
+  const head = [`${mark}（${fmtFull(now)}に書き出し）`, `全${n}話。貼った文章を、削らずそのまま並べています。見出しと目次は、つなぐときに足したものです。`, '', ...items.map((it, i) => `${i + 1}. ${it.title}（${fmtNum(it.text.length)}字）`), '', ''].join('\n');
+  const body = items.map((it, i) => `${mark} [${i + 1}／${n}] ${it.title}${it.from ? ` ・ ${it.from}` : ''} ・ ${fmtFull(it.at)}にブックマーク\n${it.text.endsWith('\n') ? it.text : `${it.text}\n`}`).join('\n');
+  const text = head + body, name = `よみこえ_ブックマークした話_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.txt`;
+  return { text, file: new File([text], name, { type: 'text/plain' }), count: n, chars: items.reduce((a, it) => a + it.text.length, 0), missing, same };
+}
+$('#marksExpBtn').addEventListener('click', async (e) => {
+  const btn = e.currentTarget, info = $('#marksExpInfo');
+  btn.disabled = true;
+  resetMarksExp();
+  try {
+    marksExp = await buildMarksRaw();
+    const { count, chars, missing, same } = marksExp;
+    info.textContent = (count ? `${count}話（${fmtNum(chars)}字）をまとめました。下のボタンで保存できます。` : '書き出せる文章がありませんでした。')
+      + (same ? `同じ文章の${same}件は、1つにまとめました。` : '') + (missing.length ? `文章が見つからなかった話が${missing.length}件あります（${missing.slice(0, 5).join('、')}${missing.length > 5 ? ' ほか' : ''}）。` : '');
+    $('#marksExpActs').hidden = !count;
+  } catch { info.textContent = '書き出せませんでした。もう一度押してください。'; }
+  info.hidden = false;
+  btn.disabled = false;
+});
+$('#marksExpShare').addEventListener('click', () => { if (marksExp) shareFile(marksExp.file); });
+$('#marksExpCopy').addEventListener('click', (e) => { if (marksExp) copyRaw(e.currentTarget, marksExp.text); });
 // その話の頭から聞く
 async function openMark(m) {
   if (R.docId === m.doc && R.chunks.length) {
@@ -5334,7 +5383,7 @@ $('#marksList').addEventListener('click', (e) => {
   if (!m) return;
   const btn = e.target.closest('[data-act]');
   if (btn?.dataset.act === 'copy') {
-    const cut = (t) => (m.eps > 1 && m.rawStart != null ? rawLines(t, m.rawStart, m.rawEnd) : t);
+    const cut = (t) => markText(m, t);
     const t = rawCache.get(m.doc) ?? (R.docId === m.doc ? R.text : null);
     copyRaw(btn, t != null ? cut(t) : textGet(m.doc).then((x) => (typeof x === 'string' ? cut(x) : '')));
     return;
