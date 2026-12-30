@@ -104,6 +104,9 @@ body.has-player main { padding-bottom: 190px; }
 .chunk p { margin: 0; overflow-wrap: anywhere; }
 .chunk p.ep-title { font-weight: 700; }
 .chunk p.ep-title::before { content: attr(data-ep); display: block; font: 700 12px/1.6 var(--f-ui); letter-spacing: .12em; color: var(--accent); }
+.ep-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 6px; cursor: default; }
+.ep-acts .btn { font: 500 12px/1.6 var(--f-ui); padding: 6px 11px; white-space: nowrap; border-color: color-mix(in srgb, var(--accent) 45%, transparent); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.toc-acts { margin: 10px 0 6px; }
 .chunk.read { color: var(--muted); }
 .chunk.now { background: var(--now); color: var(--ink); }
 .chunk[data-state="error"] { outline: 1px dashed var(--err); outline-offset: -1px; }
@@ -781,6 +784,7 @@ input, select, textarea {
       <h2 id="tocTitle">目次</h2>
       <button type="button" id="tocClose" class="btn ghost small">閉じる</button>
     </div>
+    <div class="toc-acts"><button type="button" id="tocCopy" class="btn ghost small">目次をコピー</button></div>
     <ol id="tocList" class="toc"></ol>
   </div>
 </dialog>
@@ -2687,14 +2691,30 @@ function renderChunks() {
   }
   list.append(frag);
   R.episodes.forEach((ep, k) => {
-    const p = list.children[ep.chunk]?.children[ep.para];
-    if (p) { p.classList.add('ep-title'); p.dataset.ep = `第${k + 1}話`; }
+    const p = paraOf(ep.chunk, ep.para);
+    if (!p) return;
+    p.classList.add('ep-title');
+    p.dataset.ep = `第${k + 1}話`;
+    // 話の題名のすぐ下に、その話のコピーと、ブックマークした話の書き出し
+    const acts = make('div', 'ep-acts');
+    for (const [act, label] of [...(ep.rawStart != null ? [['copy', 'この話をコピー']] : []), ['marks', 'ブックマークを書き出す']]) {
+      const b = make('button', 'btn ghost small', label);
+      b.type = 'button';
+      b.dataset.epact = act;
+      b.dataset.copy = k;
+      acts.append(b);
+    }
+    p.after(acts);
   });
   MEMO.marked = [];
   markParas();
   memoShow();
 }
 $('#chunkList').addEventListener('click', (e) => {
+  const act = e.target.closest('[data-epact]');
+  if (act?.dataset.epact === 'copy') { copyEpisode(act); return; }
+  if (act) { showView('marks'); renderMarks().then(() => $('#marksExpBtn').click()); return; }
+  if (e.target.closest('.ep-acts')) return;
   const li = e.target.closest('.chunk');
   if (!li || e.target.closest('.memo') || getSelection().toString()) return;
   playIndex([...li.parentNode.children].indexOf(li));
@@ -5153,6 +5173,9 @@ function openToc() {
 }
 $('#tocBtn').addEventListener('click', openToc);
 $('#tocClose').addEventListener('click', () => tocDlg.close());
+// 目次（アルバムの名前と、全部の話の題名）を、そのまま貼れる文字にする
+const tocText = () => [R.title, '', ...R.episodes.map((ep, k) => `第${k + 1}話　${ep.title}`)].join('\n');
+$('#tocCopy').addEventListener('click', (e) => copyRaw(e.currentTarget, tocText()));
 tocDlg.addEventListener('click', (e) => { if (e.target === tocDlg) tocDlg.close(); });
 $('#tocList').addEventListener('click', (e) => {
   const c = e.target.closest('button[data-copy]');
