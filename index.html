@@ -103,7 +103,7 @@ body.has-player main { padding-bottom: 190px; }
 }
 .chunk p { margin: 0; overflow-wrap: anywhere; }
 .chunk p.ep-title { font-weight: 700; }
-.chunk p.ep-title::before { content: attr(data-ep); display: block; font: 700 12px/1.6 var(--f-ui); letter-spacing: .12em; color: var(--accent); }
+.chunk p.ep-title[data-ep]::before { content: attr(data-ep); display: block; font: 700 12px/1.6 var(--f-ui); letter-spacing: .12em; color: var(--accent); }
 .ep-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 6px; cursor: default; }
 .ep-acts .btn { font: 500 12px/1.6 var(--f-ui); padding: 6px 11px; white-space: nowrap; border-color: color-mix(in srgb, var(--accent) 45%, transparent); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .toc-acts { margin: 10px 0 6px; }
@@ -773,7 +773,7 @@ input, select, textarea {
         <p id="plogCount" class="usage"></p>
         <button type="button" id="plogCopy" class="btn ghost small">記録をコピー</button>
       </div>
-      <p class="hint">再生が止まったときの様子（段落の切りかわり・待った時間・作れなかった理由・画面を消していたか など）を、この端末に残しています。Macの合言葉が入っていれば、よみこえを開いたときに自分のMacへも送るので、貼り付けなくても、Claudeが見て調べられます。文章の中身やキーは残していません。</p>
+      <p class="hint">再生が止まったときの様子（段落の切りかわり・待った時間・作れなかった理由・画面を消していたか など）を、この端末に残しています。Macの合言葉が入っていれば、よみこえを開いたときに自分のMacへも送るので、貼り付けなくても、Claudeが見て調べられます。文章の中身やキーは残していません（目次が見つからなかった長い文章だけ、文字を全部伏せた「行の形」を残します）。</p>
     </section>
   </div>
 </dialog>
@@ -2410,6 +2410,286 @@ const cutFilter = (filter) => (filter && !filter.all ? filter : null);
 const docIdOf = (text, profile, dict, filter) => hash(JSON.stringify(filter ? [text, profile, dict, filter] : [text, profile, dict]));
 const sessionSig = (text, dict, filter) => hash(text + '\u0000' + dict + '\u0000' + JSON.stringify(filter));
 
+/* ---------- 目次の後付け（2027-01-01） ---------- */
+// いつもの決まり（📙題名と区切り線）で題名が見つからない文章から、題名らしい行をさがして目次にする。
+// 目次の場所を足すだけで、読む文章も、音声の区切りも変えない（前に作った音声をそのまま使う）
+const KAN_N = { 〇: 0, 零: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 壱: 1, 弐: 2, 参: 3, 肆: 4, 伍: 5, 陸: 6, 漆: 7, 捌: 8, 玖: 9 };
+const ROMAN = 'ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫ';
+function numOf(s) {
+  if (ROMAN.includes(s)) return s.length === 1 ? ROMAN.indexOf(s) + 1 : NaN;
+  const t = s.normalize('NFKC');
+  if (/^\d+$/.test(t)) return +t;
+  let sum = 0, cur = 0;
+  for (const c of t) {
+    if (c === '百') { sum += (cur || 1) * 100; cur = 0; } else if (c === '十' || c === '拾') { sum += (cur || 1) * 10; cur = 0; } else if (c in KAN_N) cur = cur * 10 + KAN_N[c]; else return NaN;
+  }
+  return sum + cur;
+}
+const NUM = '([0-9０-９]{1,3}|[〇零一二三四五六七八九十百]{1,6}|[壱弐参肆伍陸漆捌玖拾]{1,3}|[Ⅰ-Ⅻ])';
+// 番号のあとに、そのまま題名が続いてよい形（「第一話の感想」「三夜は」のような、文の途中を題名にしない）
+const AFTER_NUM = '(?=$|[^ぁ-んーa-z0-9０-９])';
+const NUM_FORMS = [
+  ['story', new RegExp(`^第\\s*${NUM}\\s*(話|夜|怪|談|篇|編|回)目?${AFTER_NUM}(.*)$`)],
+  ['story', new RegExp(`^(?:その|其の|其ノ|其之)\\s*${NUM}()(?=$|[\\s　：:・「『【（(｜|／/―─—–-])(.*)$`)],
+  ['story', /^(?:怪談|話|Episode|Ep\.?|Story|Tale|Track|File|Case|No\.?|Vol\.?|#|＃|♯)\s*([0-9０-９]{1,3})()(?![0-9０-９])(.*)$/i],
+  ['story', new RegExp(`^${NUM}\\s*(話|夜|怪|本|つ|番)目(?=$|[\\s　：:・「『【（(｜|／/―─—–-])(.*)$`)],
+  ['story', new RegExp(`^${NUM}\\s*[のノ之]?\\s*(話|夜|怪)(?=$|[\\s　：:・「『【（(｜|／/―─—–-])(.*)$`)],
+  ['chap', new RegExp(`^第\\s*${NUM}\\s*(章|幕|部|節|景|巻|場)${AFTER_NUM}(.*)$`)],
+  ['chap', /^(?:Chapter|Scene|Part)\s*([0-9０-９]{1,3})()(?![0-9０-９])(.*)$/i],
+  ['idx', new RegExp(`^[【〔［\\[（(〈＜<《]\\s*(?:No\\.?|第)?\\s*${NUM}\\s*(?:[／/]\\s*[0-9０-９]{1,3}\\s*)?(話目?|本目|夜|怪|章)?\\s*[】〕］\\]）)〉＞>》](.*)$`)],
+  ['dot', new RegExp(`^${NUM}()\\s*(?:[／/]\\s*[0-9０-９]{1,3}(?=[\\s　：:・「『【|｜])|[.．:：](?![0-9０-９])|[、，)）｜|／/―─—–－-])(.*\\S.*)$`)],
+  ['sp', new RegExp(`^${NUM}()[\\s　]+(\\S.*)$`)],
+  ['num', new RegExp(`^${NUM}()()$`)],
+];
+const CHAP_AUX = /^(?:序|序章|序幕|プロローグ|終章|終幕|エピローグ|幕間|間章|結び|跋|Prologue|Epilogue)(?=$|[\s　：:・「『（(―─—–-])/i;
+const CHAP_UNIT = /^[章幕部節景巻場]$/;
+const CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳㉑㉒㉓㉔㉕㉖㉗㉘㉙㉚㉛㉜㉝㉞㉟㊱㊲㊳㊴㊵㊶㊷㊸㊹㊺㊻㊼㊽㊾㊿';
+function numForm(s) {
+  const c = CIRCLED.indexOf(s[0]);
+  if (c >= 0) return { fam: 'circ', n: c + 1, unit: '', rest: s.slice(1) };
+  for (const [fam, re] of NUM_FORMS) {
+    const m = re.exec(s);
+    if (m) { const n = numOf(m[1]); if (n > 0 && n <= 300) return { fam, n, unit: (m[2] || '').replace('目', ''), rest: m[3] }; }
+  }
+  return null;
+}
+// 題名ではない見出し（要約・あとがきなど）
+const NOT_TITLE = /^(?:[0-9０-９一二三四五六七八九十]+\s*行(?:の)?\s*)?(?:要約|あらすじ|(?:概要)?サマリー|梗概|目次|収録|本文|登場人物|人物|あとがき|後書き|まえがき|前書き|オマージュ|概要欄?|作者解説|解説|補足|注意|注記|メモ|タグ|ハッシュタグ|哲学タグ|技法タグ|元タイトル|タイトル案?|題名案?|本?文字数|総?文字数|字数|ジャンル|スケール|朗読目安|語り手|原作|作者|出典|制作メモ|変更点|修正点|直した(?:所|点)|ポイント|おわりに|はじめに|まとめ|確認|質問|依頼|設定|プロット|構成|オチ|伏線|狙い|ねらい|次の話|続き|Gemini|Claude|ChatGPT|GPT|あなた|You)(?:の?(?:メモ|一覧|ポイント|狙い))?(?=$|[\s　（(：:・／/】〕\]」、。―─—–-])/i;
+const END_MARK = /^[\s（(【〔［\[―─—–\-〈《<＜*＊]*(?:了|完|終|終わり|おわり|おしまい|終幕|閉幕|fin|end|the\s*end|以上|続く|つづく)[\s）)】〕］\]―─—–\-〉》>＞*＊。.]*$/i;
+const CONT_MARK = /[（(［\[【]\s*(?:の?続き|の?つづき|続|承前)\s*[）)］\]】]\s*[*＊]*$/; // 「第三話（続き）」：話の途中で分けて書いた所
+const isLine = (t) => RULE_LINE.test(t) || ANY_RULE.test(t) || DECOR_LINE.test(t) || /^(?:[*＊\-_・◇◆□■☆★※~〜]\s*){3,}$/.test(t);
+const PAIRS = { '【': '】', '〔': '〕', '［': '］', '[': ']', '〈': '〉', '＜': '＞', '《': '》', '『': '』', '「': '」', '（': '）', '(': ')' };
+const LEAD = /^([■□◆◇●○▼▽▶▷►★☆◎♦♢◈❖✦✧§♠♣♥]+)\s*(?=\S)/;
+const EMO = /^((?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\uFE0F|\u200D)+)\s*(?=\S)/u;
+const NOT_TITLE_EMO = /^(?:📋|📝|✅|☑|❌|⚠|💡|📌|👉|➡|✔|✖|❗|❓|💬|🔗|📅|⏱|⏰|🎯|🔍|📊)/u;
+// 全体を囲むかっこを外す（中に同じかっこがあってもよい）。全体を囲んでいなければ null
+function unwrap(s) {
+  const close = PAIRS[s[0]];
+  if (!close || s.length < 3 || s[s.length - 1] !== close) return null;
+  let d = 0;
+  for (let i = 0; i < s.length; i++) { if (s[i] === s[0]) d++; else if (s[i] === close && --d === 0) return i === s.length - 1 ? s.slice(1, -1).trim() : null; }
+  return null;
+}
+// 1行の飾りをはがして、どの書き方の見出しかを調べる
+function headOf(t) {
+  if (!t || t.length > 160 || isLine(t) || !SPEAKABLE.test(t) || COUNT_LINE.test(t) || END_MARK.test(t) || CONT_MARK.test(t)) return null;
+  const fams = [];
+  let s = t, m;
+  if ((m = /^(#{1,6})[\s　]+(.+?)[\s　#]*$/.exec(s))) { fams.push('md' + m[1].length); s = m[2]; }
+  if ((m = /^(\*{2,3}|__)((?:(?!\1).)+)\1[：:]?$/.exec(s))) { fams.push('bold'); s = m[2].trim(); }
+  s = s.replace(/\*\*|__/g, '').trim();
+  if ((m = /^[─━═=＝*＊~〜\-]{2,}\s*([^─━═=＝*＊~〜\-\s].*?)\s*[─━═=＝*＊~〜\-]{2,}$/.exec(s))) { fams.push('ban'); s = m[1]; }
+  if ((m = LEAD.exec(s))) { fams.push('lead' + m[1][0]); s = s.slice(m[0].length); }
+  if ((m = EMO.exec(s))) { if (!NOT_TITLE_EMO.test(m[1])) fams.push(/^(?:📙|💴)/u.test(m[1]) ? 'book' : 'emo'); s = s.slice(m[0].length); }
+  let num = numForm(s);
+  const wrapped = num ? null : unwrap(s);
+  if (wrapped) {
+    if (!'「（('.includes(s[0])) fams.push(('『〈＜《'.includes(s[0]) ? 'quote' : 'br') + s[0]);
+    s = wrapped;
+    num = numForm(s);
+  }
+  const aux = !num && CHAP_AUX.test(s);
+  if (num) { fams.push(num.fam); s = num.rest; } else if (aux) fams.push('chap');
+  s = s.replace(/^[\s　：:、，,．.・｜|／/―─—–\-~〜）)]+/, '').replace(/[（(]\s*(?:本文|約|朗読)[^）)]*[）)]\s*$/, '').trim();
+  const inner = unwrap(s) ?? s;
+  if (NOT_TITLE.test(inner) || (inner && END_MARK.test(inner))) return null;
+  if (fams.some((f) => f.startsWith('quote')) && /[。、…]$|^…|[：:]/.test(inner)) return null;
+  return fams.length ? { fams, num, aux, title: inner } : null;
+}
+// 題名らしい、ただの行（飾りのない行）：短く、文の終わりの「。」がなく、セリフでもない
+const titleLike = (t) => t.length <= 120 && SPEAKABLE.test(t) && (t.length > 1 || /\p{Script=Han}/u.test(t)) && !/[。．.、，,…‥：:；;]$/.test(t) && !/^[…‥―─—–・\-]/.test(t) && !/^[「『（(“"](?:.*[」』）)”"]$|[^」』）)”"]*$)/.test(t) && !/[。？！?!][^「『〈（]*[「『〈（][^」』〉）]*[」』〉）]$/.test(t) && !/^https?:/.test(t) && !isLine(t) && !COUNT_LINE.test(t) && !INFO_LINE.test(t) && !END_MARK.test(t) && !CONT_MARK.test(t) && !NOT_TITLE.test(t);
+// 見つけた見出しの組が、話の目次らしいか。first：その見出しの前の字数の割合、most：いちばん長い話が占める割合
+const FAM_RULE = { // [強さ（小さいほど先に選ぶ）, 1話の長さの真ん中の下限, 2話だけのときの下限]
+  story: [1, 40, 80], book: [1, 60, 120], list: [3, 120, 200], box: [3, 120, 300], md1: [3, 120, 250], md2: [3, 120, 250], md3: [4, 120, 250], md4: [4, 150, 300], md5: [4, 150, 300], md6: [4, 150, 300],
+  idx: [3, 80, 250], circ: [3, 100, 300], dot: [4, 120, 400], sp: [4, 150, 400], emo: [3, 120, 300], bold: [5, 200, 600], ban: [5, 200, 500], chap: [6, 150, 300], pre: [5, 250, 500], div: [6, 300, 700], num: [7, 200, 500], gap: [8, 700, 1500], other: [6, 250, 800], quote: [7, 800, 2000],
+};
+const NUMBERED = new Set(['story', 'chap', 'idx', 'circ', 'dot', 'sp', 'num']);
+// 番号の見出しは、1ずつ（とびは2つまで）増えていく、いちばん長い並びだけを残す。上の「収録」の一覧や、文の中の番号を外すため。
+// 同じ番号が2回あるときは、文の多い方、同じくらいなら先の方を話の頭とする。
+// again：番号が1に戻ったら、次の組として続ける（アルバムを2本つなげて貼った文章）
+function numChain(list, size, again) {
+  const w = list.map((_, i) => 1 + Math.min(400, size(i)) / 1e5), best = [...w], from = list.map(() => -1);
+  for (let i = 0; i < list.length; i++) {
+    for (let j = Math.max(0, i - 400); j < i; j++) {
+      const d = list[i].n - list[j].n, cost = d >= 1 && d <= 3 ? (d - 1) * 0.4 : again && list[i].n === 1 && list[j].n > 1 ? 0.5 : -1;
+      if (cost >= 0 && best[j] + w[i] - cost > best[i]) { best[i] = best[j] + w[i] - cost; from[i] = j; }
+    }
+  }
+  let k = best.length ? best.indexOf(Math.max(...best)) : -1;
+  const out = [];
+  for (; k >= 0; k = from[k]) out.unshift(list[k]);
+  return out;
+}
+function looseHeads(lines) {
+  const T = lines.map((l) => l.trim()), N = T.length, sum = [0];
+  for (const t of T) sum.push(sum[sum.length - 1] + (t.match(/[\p{L}\p{N}]/gu) || []).length);
+  const total = sum[N];
+  if (total < 300) return [];
+  const fams = new Map(), put = (f, c) => { if (!fams.has(f)) fams.set(f, []); fams.get(f).push(c); };
+  const prev = (i) => { while (i >= 0 && !T[i]) i--; return i; }, next = (i) => { while (i < N && !T[i]) i++; return i; };
+  // 文の段落のあいだに、ふつう空行がいくつあるか
+  const gaps = [0, 0, 0, 0];
+  let last = -1;
+  T.forEach((t, i) => { if (!t) return; if (last >= 0) gaps[Math.min(3, i - last - 1)]++; last = i; });
+  const usual = gaps.indexOf(Math.max(...gaps));
+  const seen = new Map(), key = (s) => s.replace(/\s+[vV]\d+(?:\.\d+)?\s*$/, '').replace(/[\s　「」『』【】《》〈〉]/g, '');
+  for (let i = 0; i < N; i++) {
+    const t = T[i];
+    if (!t || t.length > 160) continue;
+    const h = headOf(t);
+    if (h) for (const f of h.fams) put(f, { i, n: h.num?.n, unit: h.num?.unit || '', num: !!h.num, aux: h.aux, title: h.title, fam: f });
+    if (isLine(t) || COUNT_LINE.test(t)) continue;
+    const bare = h ? h.title : t, p = prev(i - 1), q = next(i + 1);
+    const c = { i, n: h?.num?.n, unit: h?.num?.unit || '', num: !!h?.num, aux: !!h?.aux, title: bare };
+    // 上の一覧に出てきた題名が、あとでもう一度、行になって出てくる形
+    const k = key(bare);
+    if (SPEAKABLE.test(k) && !NOT_TITLE.test(bare) && (h || !/^[「『（(“"]/.test(t) || !/[」』）)”"]$/.test(t))) { if (seen.has(k)) seen.get(k).push(c); else seen.set(k, [c]); }
+    if (p >= 0 && q < N && i - p <= 2 && q - i <= 2 && isLine(T[p]) && isLine(T[q]) && SPEAKABLE.test(bare) && !NOT_TITLE.test(bare)) put('box', { ...c, fam: 'box' });
+    if (!(h && h.num && !bare) && !titleLike(h ? bare : t)) continue;
+    if (p < 0 || isLine(T[p])) put('div', { ...c, fam: 'div' });
+    if (q < N && isLine(T[q]) && q - i <= 2 && (p < 0 || i - p > 1 || isLine(T[p]))) put('pre', { ...c, fam: 'pre' });
+    if ((p < 0 || i - p - 1 > usual) && q - i - 1 >= Math.max(1, usual)) put('gap', { ...c, fam: 'gap' });
+  }
+  // 一覧は、いちばん早い「2回目」より前にそろっている
+  let twice = [...seen.values()].filter((a) => a.length > 1);
+  const again = Math.min(...twice.map((a) => a[1].i));
+  twice = twice.filter((a) => a[0].i < again).sort((a, b) => a[0].i - b[0].i);
+  if (twice.length > 2 && twice.every((a, k) => !k || sum[a[0].i] - sum[twice[k - 1][0].i + 1] <= 150)) fams.set('list', twice.map((a) => ({ ...a[1], fam: 'list' })).sort((a, b) => a.i - b.i));
+  const body = (list, k) => sum[k + 1 < list.length ? list[k + 1].i : N] - sum[list[k].i + 1];
+  const results = [];
+  for (const [fam, all] of fams) {
+    const rule = FAM_RULE[fam] || (fam.startsWith('quote') ? FAM_RULE.quote : FAM_RULE.other), numbered = NUMBERED.has(fam);
+    let list = all;
+    // 💴短い題名と📙長い題名が続くときは、1つの話の題名にする
+    if (fam === 'book' || fam === 'emo') {
+      list = [];
+      for (const c of all) {
+        const b = list[list.length - 1];
+        if (b && c.i - b.end <= 3 && T[b.i].codePointAt(0) !== T[c.i].codePointAt(0) && sum[c.i] - sum[b.end + 1] === 0) { b.sub = [b.sub, c.title].filter(Boolean).join(' '); b.end = c.i; } else list.push({ ...c, end: c.i });
+      }
+    }
+    const min = Math.min(40, rule[1]);
+    // すぐ次の見出しまでに文がない物（一覧の行・要約の番号など）を外す
+    list = list.filter((c, k) => body(list, k) >= min);
+    const before = list.length;
+    let clean = false;
+    if (numbered) {
+      const aux = list.filter((c) => c.aux), size = new Map(list.map((c, k) => [c, body(list, k)])), top = new Map();
+      for (const c of list) if (!c.aux) top.set(c.n, Math.max(top.get(c.n) || 0, size.get(c)));
+      const nums = list.filter((c) => !c.aux && size.get(c) >= top.get(c.n) * 0.35); // あらすじの一覧にある番号より、文の長い本文の方をとる
+      list = numChain(nums, (k) => size.get(nums[k]), fam === 'story');
+      clean = list.length >= before * 0.95 && list[0]?.n === 1;
+      if (list.length + aux.length < before * (fam === 'story' ? 0.5 : 0.7)) continue;
+      if (aux.length && aux.length <= 4) list = [...list, ...aux].sort((a, b) => a.i - b.i);
+    } else {
+      // 同じ題名が2回出てきたら、あとの方を話の頭とする
+      const lastAt = new Map(list.map((c, k) => [key(c.title), k]));
+      list = list.filter((c, k) => lastAt.get(key(c.title)) === k);
+    }
+    if (!numbered) { const chaps = list.filter((c) => CHAP_UNIT.test(c.unit) || c.aux).length; if (chaps && chaps * 2 <= list.length) list = list.filter((c) => !CHAP_UNIT.test(c.unit) && !c.aux); }
+    if (!numbered && list.length > 3 && body(list, 0) < 400) { const m = list.map((_, k) => body(list, k)).sort((a, b) => a - b)[Math.floor(list.length / 2)]; if (body(list, 0) < m * 0.25) list = list.slice(1); }
+    if (list.length < 2) continue;
+    if (numbered && (list.find((c) => c.n)?.n || 0) > 1 && list.length < 3) continue;
+    const sizes = list.map((_, k) => body(list, k)), mid = [...sizes].sort((a, b) => a - b)[Math.floor(sizes.length / 2)], most = Math.max(...sizes), covered = sum[N] - sum[list[0].i];
+    if (mid < rule[list.length === 2 ? 2 : 1] || (list.length === 2 && Math.min(...sizes) < rule[2])) continue;
+    if (covered < total * (rule[0] <= 2 ? 0.35 : 0.6)) continue;
+    const even = most <= covered * (list.length === 2 ? 0.85 : list.length === 3 ? 0.8 : list.length <= 5 ? 0.75 : list.length <= 9 ? 0.65 : 0.5);
+    if (!even && rule[0] >= 5 && fam !== 'chap') continue;
+    const late = rule[0] >= 3 && sum[list[0].i] > Math.max(600, mid * 1.3);
+    results.push({ fam, list, clean, tier: rule[0] + (even ? 0 : 10) + (late ? 3 : 0), mid, some: late || before > list.length });
+  }
+  results.sort((a, b) => a.tier - b.tier || b.list.length - a.list.length);
+  if (!results.length) return [];
+  // 選んだ書き方が一部の話にしか付いていないとき（2話目からだけ「第二話」の行がある など）は、それを全部ふくむ、少し多い方にする
+  let best = results[0];
+  // 1から順にきれいに続く番号があって、話の数もずっと多いときは、そちらを使う
+  for (const r of results) if (r.clean && r.tier < 7 && r.fam !== 'chap' && r.list.length >= best.list.length * 1.5) best = r;
+  const near = (a, list) => list.some((b) => Math.abs(sum[a.i] - sum[b.i]) <= 60);
+  const from2 = (best.list[0].n || 0) > 1;
+  if (best.fam !== 'chap' && !best.clean) for (const r of results) if ((from2 ? r.tier < 10 : r.tier <= best.tier + 3 && r.tier < 7) && r.list.length > best.list.length && r.list.length <= best.list.length * 1.5 + 1 && best.list.every((c) => near(c, r.list)) && (from2 ? r.list[0].i < best.list[0].i : body(r.list, 0) >= r.mid * 0.4 || r.list.some((c) => c.i > best.list[0].i && !near(c, best.list)))) best = r;
+  const part = best.list.filter((c) => CHAP_UNIT.test(c.unit) || c.aux).length * 2 > best.list.length || best.fam === 'num';
+  // 弱い手がかり（話の中の〈…〉や、一部の話にだけある章）よりも、飾りのない題名のほうが多くそろっていれば、そちらを使う
+  if ((best.tier >= 7 && !part) || (part && best.some)) { const bare = bareHeads(lines); if (bare.length > (part ? 2 : best.list.length)) return bare; }
+  const list = best.list.map((c) => ({ ...c, part }));
+  // 「第二話」から始まっていて、その前に1話分の文があるとき：いちばん上の行を1話目にする
+  if (!part && list[0].n === 2 && sum[list[0].i] >= best.mid * 0.4) {
+    let at = T.findIndex((t) => SPEAKABLE.test(t));
+    for (let i = at; i < list[0].i && sum[i] <= 120; i++) if (T[i] && titleLike(T[i])) at = i;
+    list.unshift({ i: at, title: headOf(T[at])?.title || T[at].slice(0, 60), fam: 'bare', unit: '', num: false });
+  }
+  return list;
+}
+
+// 飾りも番号もない題名：前後が空いていて「。」で終わらない行。文章の中にもたまにあるので、話の長さがそろっているときだけ使う
+function bareHeads(lines) {
+  const T = lines.map((l) => l.trim()), N = T.length, sum = [0], gaps = [0, 0, 0, 0];
+  let last = -1;
+  T.forEach((t, i) => { sum.push(sum[i] + (t.match(/[\p{L}\p{N}]/gu) || []).length); if (t) { if (last >= 0) gaps[Math.min(3, i - last - 1)]++; last = i; } });
+  const packed = gaps.indexOf(Math.max(...gaps)) === 0, all = [];
+  for (let i = 0; i < N; i++) if (T[i] && titleLike(T[i]) && !headOf(T[i]) && (packed || i === 0 || !T[i - 1])) all.push(i);
+  const list = [];
+  for (const i of all) {
+    const b = list[list.length - 1];
+    // いちばん上は、アルバムの名前のすぐあとに1話目の題名が来るので、あとの方をとる。ほかは、近すぎる行を数えない
+    if (list.length === 1 && sum[i] - sum[b + 1] <= 80) list[0] = i; else if (!list.length || sum[i] - sum[b + 1] >= 300) list.push(i);
+  }
+  while (list.length > 2 && sum[N] - sum[list[list.length - 1] + 1] < 300) list.pop(); // 「いかがでしょうか」のような、終わりのひとこと
+  const measure = () => list.map((i, k) => sum[k + 1 < list.length ? list[k + 1] : N] - sum[i + 1]), half = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
+  let sizes = measure(), mid = half(sizes);
+  // 長さのそろったアルバムで、前の話と合わせてちょうど1話分になる行は、話の途中の一文（「俺はどうしたと思います？」など）
+  for (let k = 1; list.length > 5 && k < list.length;) if (sizes[k - 1] + sizes[k] <= mid * 1.25) { list.splice(k, 1); sizes = measure(); } else k++;
+  mid = half(sizes);
+  if (list.length < 3 || mid < (list.length === 3 ? 1000 : 800) || Math.max(...sizes) > (sum[N] - sum[list[0]]) * (list.length === 3 ? 0.6 : 0.5)) return [];
+  return list.map((i) => ({ i, title: T[i], fam: 'bare', unit: '', num: false }));
+}
+// 話の目次。いつもの決まりで2話以上見つかれば、それをそのまま使う。見つからない文章だけ、ほかの書き方の題名をさがす。
+// line：読む文章の中の行／rawLine・rawEnd：元の文章の中の範囲／no：「第51話」「第3章」などの呼び名（なければ上から数える）／own：題名の行に「第◯話」と書いてある／part：話の中の章
+function storiesOf(text, filter) {
+  const cut = cutFilter(filter), o = parseScript(text, cut || {}), now = o.stories.map((st) => ({ ...st, line: cut ? st.line : st.rawLine }));
+  if (now.length > 1) return now;
+  // ここから先でつまずいても、読み上げは止めない（目次が付かないだけにする）
+  try { return lateStories(text, cut, o.readable, now); } catch { return now; }
+}
+function lateStories(text, cut, readable, now) {
+  if (!cut) { const b = parseScript2(text).stories; if (b.length > 1) return b.map((st) => ({ ...st, line: st.rawLine })); }
+  const raw = text.replace(/\r\n?/g, '\n').split('\n'), lines = cut ? readable.split('\n') : raw, found = looseHeads(lines), heads = found.length > 1 || now.length ? found : bareHeads(lines);
+  if (heads.length < 2) return now;
+  const list = [];
+  let at = 0;
+  for (const h of heads) {
+    // 元の文章の中の同じ行（要約などを飛ばして読む台本は、行の番号がちがう）
+    let r = h.i;
+    if (cut) { const t = lines[h.i].trim(); r = at; while (r < raw.length && raw[r].trim() !== t) r++; if (r >= raw.length) r = null; else at = r + 1; }
+    let title = h.title;
+    if (!SPEAKABLE.test(title)) {
+      // 「第一話」だけの行：次の行が題名らしければそれを、そうでなければ書き出しの言葉を名前にする
+      let j = h.i + 1;
+      while (j < lines.length && (!lines[j].trim() || isLine(lines[j].trim()))) j++;
+      const t = (lines[j] || '').trim(), hd = headOf(t);
+      title = hd?.title || (titleLike(t) && t.length <= 60 ? t : `${t.replace(/^[\s　]+/, '').slice(0, 24)}…`);
+    }
+    const part = h.part && (CHAP_UNIT.test(h.unit) || h.aux || h.fam === 'num' || !h.num);
+    const no = h.aux ? '' : h.num && h.n ? (part ? `${h.unit ? `第${h.n}${h.unit}` : h.n}` : `第${h.n}${/^[夜怪談篇編回]$/.test(h.unit) ? h.unit : '話'}`) : '';
+    list.push({ title: showTitle(title) || title, sub: h.sub || '', line: h.i, rawLine: r, no, own: !!h.unit || part, part, plain: !h.num && !h.aux });
+  }
+  // いつもの決まりで見つかった題名（1話だけ）は、その言葉のまま残す（章だけの台本では、先頭に話の題名が来る）
+  const [one] = now, same = one && list.find((st) => (!st.part || st.plain) && Math.abs(st.line - one.line) <= 3);
+  if (same) Object.assign(same, { title: one.title, sub: one.sub, line: one.line, rawLine: one.rawLine, own: same.own && !same.part, part: false });
+  else if (one) { list.push({ ...one, no: '', own: false, part: false }); list.sort((a, b) => a.line - b.line); }
+  list.forEach((st, k) => {
+    const next = list.slice(k + 1).find((x) => x.rawLine > st.rawLine && (st.part || !x.part));
+    st.rawEnd = st.rawLine == null ? null : storyRawEnd(raw, st.rawLine, next ? next.rawLine : raw.length, next?.title);
+  });
+  return list;
+}
+// 目次が見つからなかった文章の「行の形」。文字はすべて伏せて、飾りと番号の付き方だけを残す（再生の記録に入れて、直すときの手がかりにする）
+function tocShape(text) {
+  const mask = (t) => t.replace(/\p{Script=Han}+/gu, '漢').replace(/[ぁ-ん]+/g, 'あ').replace(/[ァ-ヶー]+/g, 'ア').replace(/[A-Za-zＡ-Ｚａ-ｚ]+/g, 'a').replace(/[0-9０-９]+/g, '0').replace(/(?:漢|あ|ア|a|、|ー){2,}/g, '文').slice(0, 24);
+  const T = text.split('\n').map((l) => l.trim()).filter(Boolean), n = new Map();
+  for (const t of T) if (t.length <= 90 && (headOf(t) || isLine(t) || titleLike(t))) { const m = mask(t); n.set(m, (n.get(m) || 0) + 1); }
+  return [T.slice(0, 3).map(mask).join('↵'), ...[...n].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([m, c]) => `${m}×${c}`)].join(' ');
+}
+
 /* ---------- 画面 ---------- */
 let lastView = 'edit';
 // 声のメモ（下の「声のメモ」の所で使う）。on：スイッチ／run：いま動いているマイク／rest：マイクを休ませている／recs：文章ごとのメモの記録
@@ -2694,7 +2974,8 @@ function renderChunks() {
     const p = paraOf(ep.chunk, ep.para);
     if (!p) return;
     p.classList.add('ep-title');
-    p.dataset.ep = `第${k + 1}話`;
+    if (!ep.own) p.dataset.ep = ep.label; // 「第一話　題名」と書いてある行には、もう一度付けない
+    if (ep.part) return;
     // 話の題名のすぐ下に、その話のコピーと、ブックマークした話の書き出し
     const acts = make('div', 'ep-acts');
     for (const [act, label] of [...(ep.rawStart != null ? [['copy', 'この話をコピー']] : []), ['marks', 'ブックマークを書き出す']]) {
@@ -2754,7 +3035,8 @@ function episodeAt(done) {
 function statusText(done) {
   const left = Math.max(1, Math.round((R.total - done) / CHARS_PER_MIN / settings.rate));
   const k = episodeAt(done);
-  return `${k >= 0 ? `第${k + 1}話 ・ ` : ''}${R.idx + 1} / ${R.chunks.length}段落 ・ 残り約${fmtDur(left)}`;
+  const ep = R.episodes[k];
+  return `${ep ? `${ep.label || ep.title.slice(0, 12)} ・ ` : ''}${R.idx + 1} / ${R.chunks.length}段落 ・ 残り約${fmtDur(left)}`;
 }
 function renderProgress() {
   if (!R.chunks.length || seeking !== null) return;
@@ -2865,10 +3147,11 @@ async function rememberDoc() {
 }
 function updateMedia() {
   if (!('mediaSession' in navigator)) return;
+  const ep = R.episodes[R.curEp];
   try {
     navigator.mediaSession.metadata = new MediaMetadata({
-      title: R.episodes[R.curEp] ? `第${R.curEp + 1}話 ${R.episodes[R.curEp].title}` : R.title || 'よみこえ',
-      artist: R.episodes[R.curEp] ? R.title : `${R.idx + 1} / ${R.chunks.length}段落`, album: 'よみこえ',
+      title: ep ? `${ep.label} ${ep.title}`.trim() : R.title || 'よみこえ',
+      artist: ep ? R.title : `${R.idx + 1} / ${R.chunks.length}段落`, album: 'よみこえ',
       artwork: [{ src: new URL('icon-512.png', location.href).href, sizes: '512x512', type: 'image/png' }],
     });
   } catch {}
@@ -2880,7 +3163,7 @@ function titleOf(text, filter, chunks) {
   return (firstLine || chunks[0].display[0] || '').replace(/\s+/g, ' ').slice(0, 40);
 }
 // auto：前の話から続けて流すとき。見ている画面はそのままにする
-// startEp：その話の頭から始める（ブックマークの一覧から開いたとき）
+// startEp：その話（何番目か、またはブックマーク）の頭から始める
 function startReading(text, from = 0, offset = 0, doc = null, auto = false, startEp = -1) {
   stopAll();
   unlock(audio);
@@ -2891,7 +3174,7 @@ function startReading(text, from = 0, offset = 0, doc = null, auto = false, star
   R.filter = doc ? doc.filter || null : readFilterFor(text);
   R.docId = docIdOf(text, R.profile, R.dict, R.filter); // 履歴に残すときと同じ印（ブックマークをこの話に結びつける）
   // 話の題名の位置。題名と本文だけを読むときは読む文章の中、全文を読むときは元の文章の中で探す
-  const cut = cutFilter(R.filter), stories = parseScript(text, cut || {}).stories.map((st) => ({ ...st, line: cut ? st.line : st.rawLine }));
+  const stories = storiesOf(text, R.filter);
   R.chunks = chunkText(readableOf(text, R.filter), { engine: R.profile.chunkBy || R.profile.engine, dict: R.dict, chunk: R.profile.chunk || 1, marks: new Set(stories.map((st) => st.line)) });
   if (!R.chunks.length) { showNotice('読み上げる文章がありません。'); return; }
   R.chunkKeys = R.chunks.map((c) => keyFor(c.speech, R.profile));
@@ -2901,8 +3184,13 @@ function startReading(text, from = 0, offset = 0, doc = null, auto = false, star
   for (const c of R.chunks) { R.prefix.push(R.total); R.total += c.chars; }
   R.episodes = stories.flatMap((st) => {
     const m = R.chunks.marks.get(st.line);
-    return m ? [{ title: st.title, sub: st.sub, chunk: m.chunk, para: m.para, at: m.at, pos: R.prefix[m.chunk] + m.at, rawStart: st.rawLine, rawEnd: st.rawEnd }] : [];
+    return m ? [{ title: st.title, sub: st.sub, chunk: m.chunk, para: m.para, at: m.at, pos: R.prefix[m.chunk] + m.at, rawStart: st.rawLine, rawEnd: st.rawEnd, label: st.no || '', own: !!st.own, part: !!st.part }] : [];
   });
+  // 呼び名：題名の行に番号があればその番号、なければ上から数えて何話目か（章は数えない）
+  const used = new Set(R.episodes.map((ep) => ep.label));
+  let no = 0;
+  for (const ep of R.episodes) { if (ep.part) continue; no++; if (!ep.label && !used.has(`第${no}話`)) ep.label = `第${no}話`; }
+  followMarks();
   R.curEp = -1;
   $('#tocBtn').hidden = R.episodes.length < 2;
   R.ctrl = new AbortController();
@@ -2916,7 +3204,7 @@ function startReading(text, from = 0, offset = 0, doc = null, auto = false, star
   $('#player').hidden = false;
   document.body.classList.add('has-player');
   if (!auto) showView('read');
-  const sep = R.episodes[startEp];
+  const sep = R.episodes[startEp?.ep ?? startEp];
   if (sep) playIndex(sep.chunk, 0, epFrac(sep));
   else playIndex(Math.min(from, R.chunks.length - 1), offset);
   rememberDoc();
@@ -4070,7 +4358,7 @@ function make(tag, cls, text) { const el = document.createElement(tag); if (cls)
 const rawCache = new Map();
 async function renderHistory() {
   const [docs, keys] = await Promise.all([docAll(), cacheKeys()]);
-  const list = $('#histList');
+  const list = $('#histList'), tocs = new Map();
   list.textContent = '';
   $('#histEmpty').hidden = docs.length > 0;
   for (const d of docs) {
@@ -4092,6 +4380,9 @@ async function renderHistory() {
     else state.append(job ? `端末に保存しています… ${job.done}/${d.n}段落` : queued ? `保存の順番待ち（${saved}/${d.n}段落）` : `端末に保存 ${saved}/${d.n}段落`);
     const nm = marks.filter((m) => m.doc === d.id).length;
     if (nm) state.append(` ・ ブックマーク${nm}件`);
+    const toc = make('span');
+    state.append(toc);
+    tocs.set(d.id, toc);
     const bar = make('span', 'meter');
     const fill = make('span');
     fill.style.width = `${pos.done ? 100 : Math.round((pos.i || 0) / d.n * 100)}%`;
@@ -4111,8 +4402,35 @@ async function renderHistory() {
     li.append(open, actions);
     list.append(li);
   }
-  // 「原文をコピー」をすぐコピーできるよう、文章を先に読んでおく
-  for (const d of docs) if (!rawCache.has(d.id)) textGet(d.id).then((t) => { if (typeof t === 'string') rawCache.set(d.id, t); }, () => {});
+  // 「原文をコピー」をすぐコピーできるよう、文章を先に読んでおく。目次の数も、読めた物から出す
+  for (const d of docs) {
+    const show = (t) => { const s = tocLabel(tocInfo(d, t)); if (s) tocs.get(d.id).append(' ・ ', make('b', null, s)); };
+    if (rawCache.has(d.id)) show(rawCache.get(d.id));
+    else textGet(d.id).then((t) => { if (typeof t === 'string') { rawCache.set(d.id, t); show(t); } }).catch(() => {});
+  }
+}
+// 目次の数（同じ文章は1回だけ調べる）
+const tocCache = new Map();
+function tocInfo(d, text) {
+  let t = tocCache.get(d.id);
+  if (!t) {
+    const st = storiesOf(text, d.filter || null), part = st.filter((x) => x.part).length, n = st.length - part, none = n < 2 && !part && text.length >= 6000;
+    tocCache.set(d.id, t = { n, part, none: none ? `　目次なし：${fmtNum(text.length)}字・${d.n}段落・${tocShape(text)}` : '' });
+  }
+  return t;
+}
+const tocLabel = (t) => (t.n > 1 ? `目次${t.n}話` : t.part ? `目次${t.part}章` : '');
+// この1週間の文章に目次が付いたかを、数だけ記録に残す。見つからなかった長い文章は、文字を伏せた「行の形」を添える（直すときの手がかり）
+async function tocWeek() {
+  const from = Date.now() - 7 * 864e5, docs = (await docAll()).filter((d) => Math.max(d.createdAt || 0, d.updatedAt || 0) >= from), none = [];
+  let many = 0, chap = 0, one = 0;
+  for (const d of docs) {
+    let x = tocCache.get(d.id);
+    if (!x) { const t = rawCache.get(d.id) ?? (await textGet(d.id).catch(() => null)); if (typeof t === 'string') x = tocInfo(d, t); }
+    if (!x) continue;
+    if (x.n > 1) many++; else if (x.part) chap++; else if (x.none) none.push(x.none); else one++;
+  }
+  return [`目次：この1週間の${docs.length}本＝話の目次${many}・章の目次${chap}・短い1話${one}・長いのに目次なし${none.length}`, ...none.slice(0, 6)];
 }
 
 // 履歴にある文章を、貼ったままの形で、古い順に1つのファイルへつなげる（同じ文章は1本にまとめる）
@@ -5148,11 +5466,12 @@ function openToc() {
   list.textContent = '';
   const now = R.curEp;
   R.episodes.forEach((ep, k) => {
-    const li = make('li', k === now ? 'now' : k < now ? 'done' : '');
+    const li = make('li', `${ep.part ? 'part ' : ''}${k === now ? 'now' : k < now ? 'done' : ''}`.trim());
     const b = make('button', 'go');
     b.type = 'button';
     b.dataset.k = k;
-    b.append(make('span', 'no', `第${k + 1}話`), make('span', 't', ep.title), make('span', 's', k === now ? `再生中${ep.sub ? ' ・ ' + ep.sub : ''}` : ep.sub));
+    b.append(make('span', 'no', ep.label), make('span', 't', ep.title), make('span', 's', k === now ? `再生中${ep.sub ? ' ・ ' + ep.sub : ''}` : ep.sub));
+    if (ep.part) { li.append(b); list.append(li); return; } // 章は、その場所へ飛ぶだけ（ブックマークとコピーは、話ごと）
     const mk = make('button', 'mark');
     mk.type = 'button';
     mk.dataset.mark = k;
@@ -5163,7 +5482,7 @@ function openToc() {
       const c = make('button', 'btn ghost copy', '原文をコピー');
       c.type = 'button';
       c.dataset.copy = k;
-      c.setAttribute('aria-label', `第${k + 1}話の原文をコピー`);
+      c.setAttribute('aria-label', `${ep.label}の原文をコピー`);
       li.append(c);
     }
     list.append(li);
@@ -5174,7 +5493,7 @@ function openToc() {
 $('#tocBtn').addEventListener('click', openToc);
 $('#tocClose').addEventListener('click', () => tocDlg.close());
 // 目次（アルバムの名前と、全部の話の題名）を、そのまま貼れる文字にする
-const tocText = () => [R.title, '', ...R.episodes.map((ep, k) => `第${k + 1}話　${ep.title}`)].join('\n');
+const tocText = () => [R.title, '', ...R.episodes.map((ep) => `${ep.label}　${ep.title}`.trim())].join('\n');
 $('#tocCopy').addEventListener('click', (e) => copyRaw(e.currentTarget, tocText()));
 tocDlg.addEventListener('click', (e) => { if (e.target === tocDlg) tocDlg.close(); });
 $('#tocList').addEventListener('click', (e) => {
@@ -5198,7 +5517,7 @@ function jumpToEpisode(k) {
 function setTocMark(b, on) {
   b.classList.toggle('on', on);
   b.setAttribute('aria-pressed', String(on));
-  b.setAttribute('aria-label', `第${+b.dataset.mark + 1}話${on ? 'のブックマークを外す' : 'をブックマークする'}`);
+  b.setAttribute('aria-label', `${R.episodes[+b.dataset.mark]?.label || 'この話'}${on ? 'のブックマークを外す' : 'をブックマークする'}`);
 }
 
 // 「原文をコピー」：その話の元の文章（要約・あとがき・概要欄用タイトルも入ったまま）をコピーする
@@ -5258,8 +5577,22 @@ let marks = store.get('marks', [])
   .filter((m, i, a) => a.findIndex((x) => x.doc === m.doc && x.ep === m.ep) === i);
 const saveMarks = () => store.set('marks', marks);
 const markOf = (doc, k) => marks.find((m) => m.doc === doc && m.ep === k) || null;
-const curEpK = () => (R.episodes[R.curEp] ? R.curEp : -1);
-const epName = (k) => (R.episodes[k] && R.episodes.length > 1 ? `第${k + 1}話` : 'この話');
+// いま聴いている話（章の中にいるときは、その章をふくむ話。題名のない文章は -1）
+function curEpK() { let k = R.episodes[R.curEp] ? R.curEp : -1; while (k >= 0 && R.episodes[k].part) k--; return k; }
+const epCount = () => R.episodes.filter((ep) => !ep.part).length;
+const epName = (k) => (R.episodes[k] && epCount() > 1 ? R.episodes[k].label : 'この話');
+// 何話目かの呼び名（題名の行の番号と、上から数えた番号がちがうことがある）
+const markNo = (m) => m.no || `第${m.ep + 1}話`;
+// 目次があとから付いて番号がずれた話のブックマークは、元の文章の中の場所で合わせ直す
+function followMarks() {
+  let moved = false;
+  for (const m of marks) {
+    if (m.doc !== R.docId || m.ep < 0 || m.rawStart == null || R.episodes[m.ep]?.rawStart === m.rawStart) continue;
+    const k = R.episodes.findIndex((ep) => !ep.part && ep.rawStart === m.rawStart);
+    if (k >= 0) { m.ep = k; moved = true; }
+  }
+  if (moved) saveMarks();
+}
 // 今開いている文章の k 話目のブックマークを付けたり外したりする。付けたら true
 function toggleMark(k) {
   if (!R.chunks.length) return false;
@@ -5268,7 +5601,7 @@ function toggleMark(k) {
   else {
     marks.push({
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), doc: R.docId, title: R.title,
-      ep: ep ? k : -1, epTitle: ep?.title || '', sub: ep?.sub || '', eps: R.episodes.length, rawStart: ep?.rawStart ?? null, rawEnd: ep?.rawEnd ?? null, ts: Date.now(),
+      ep: ep ? k : -1, no: ep?.label || '', epTitle: ep?.title || '', sub: ep?.sub || '', eps: epCount(), rawStart: ep?.rawStart ?? null, rawEnd: ep?.rawEnd ?? null, ts: Date.now(),
     });
   }
   saveMarks();
@@ -5331,7 +5664,7 @@ async function renderMarks() {
     const li = make('li', 'hist-item'), open = make('button', 'hist-open'), actions = make('div', 'hist-actions');
     li.dataset.id = m.id;
     open.type = 'button';
-    open.append(make('span', 'hist-title', album ? `第${m.ep + 1}話　${m.epTitle}` : m.epTitle || d.title || m.title || '（無題）'));
+    open.append(make('span', 'hist-title', album ? `${markNo(m)}　${m.epTitle}` : m.epTitle || d.title || m.title || '（無題）'));
     if (m.sub) open.append(make('span', 'mark-snip', m.sub));
     open.append(make('span', 'hist-meta', `${album ? `${d.title || m.title} ・ ` : ''}${fmtDate(m.ts)}`));
     for (const [act, label] of [['copy', '原文をコピー'], ['delete', '消す']]) {
@@ -5359,7 +5692,7 @@ async function buildMarksRaw() {
     if (!t.trim()) { missing.push(title); continue; }
     if (seen.has(t)) { same++; continue; }
     seen.add(t);
-    items.push({ title, from: album ? `${d?.title || m.title} の第${m.ep + 1}話` : '', at: m.ts, text: t });
+    items.push({ title, from: album ? `${d?.title || m.title} の${markNo(m)}` : '', at: m.ts, text: t });
   }
   const mark = '◆◆◆◆◆ ブックマークした話 ◆◆◆◆◆', n = items.length, now = Date.now(), d = new Date(now);
   const head = [`${mark}（${fmtFull(now)}に書き出し）`, `全${n}話。貼った文章を、削らずそのまま並べています。見出しと目次は、つなぐときに足したものです。`, '', ...items.map((it, i) => `${i + 1}. ${it.title}（${fmtNum(it.text.length)}字）`), '', ''].join('\n');
@@ -5396,7 +5729,7 @@ async function openMark(m) {
   textEl.value = text;
   store.set('text', text);
   hideNotice();
-  startReading(text, 0, 0, doc, false, m.ep);
+  startReading(text, 0, 0, doc, false, m);
 }
 $('#openMarks').addEventListener('click', () => showView('marks'));
 $('#marksBack').addEventListener('click', () => showView(lastView === 'read' && R.chunks.length ? 'read' : 'edit'));
@@ -5602,6 +5935,7 @@ async function plogHead() {
     `今日のGemini：${geminiQuota().rows.map((r) => `${MODEL_NAME[r.m]} ${r.used}/${r.limit}回${r.gone ? '（使い切り）' : ''}`).join('・')}${geminiOthers().at ? `（ほかの端末の分も足した・${hms(geminiOthers().at)}）` : '（この端末の分だけ）'}`,
     `保存の場所：${space}・保存の上限${settings.cacheGB}GB・つながり=${dbBroken ? `おかしい（${hms(dbBroken)}）` : 'ふつう'}`,
     `ブックマーク：${marks.length}件・まとめて書き出すボタン=${$('#marksExpBtn') ? 'ある' : 'ない'}`,
+    ...await tocWeek().catch(() => ['目次：調べられない']),
     `順番待ち：残り${saver.queue.length}話${saver.job ? `・作っている話 ${saver.job.done}/${saver.job.n}段落` : ''}${saver.paused ? `・止めている（${saver.paused}）` : ''}`,
     `画面が裏のときの段落のつなぎ目：${joinN}回・いちばん長くて${joinMax.toFixed(1)}秒（アプリを開いてから）・音のない音だけ止められた=${holdCuts}回・固まって読み込み直した=${holdHeals}回・音のない音=${holdBad ? '声とぶつかるので使わない' : holdFail ? '流せない' : '使う'}・使い方=${navigator.audioSession?.type || '決められない'}・12/3の手当て=${store.get('bridgeOff', false) ? '途中で切れていた' : '切れていなかった'}`,
   ];
