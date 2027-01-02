@@ -5920,6 +5920,15 @@ $('#expClose').addEventListener('click', () => { expDlg.close(); exportClosed();
 expDlg.addEventListener('close', exportClosed);
 
 /* ---------- 再生の記録をコピー ---------- */
+// 同じ住所（yagisaki009.github.io）にある、ほかのHTMLアプリのしまい場所が、ここから見えるか（2027-01-02）。見えなければ、しまい場所は
+// アイコンごとに別なので、ホーム画面からそのアプリを消しても、よみこえの話と声はなくならない。名前だけを見て、中身は読まない
+async function othersSeen() {
+  const names = [];
+  try { names.push(...Object.keys(localStorage).filter((k) => !k.startsWith('yk.'))); } catch { /* 調べられない */ }
+  try { names.push(...(await indexedDB.databases()).map((d) => d.name).filter((n) => n !== 'yomikoe')); } catch { /* 調べられない */ }
+  try { names.push(...(await caches.keys()).filter((k) => !k.startsWith('yomikoe'))); } catch { /* 調べられない */ }
+  return names.length ? `見える（${names.slice(0, 12).join('・')}）` : '見えない（しまい場所は別々）';
+}
 async function plogHead() {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const subs = subOrder().filter((id) => SUBS[id].ready()).map((id) => SUBS[id].name).join('→') || 'なし';
@@ -5934,6 +5943,7 @@ async function plogHead() {
     `声：${ENGINE_NAME[settings.engine]}${model ? `（${model}）` : ''}・1話を1回で作る=${settings.saveCalls ? 'オン' : 'オフ'}・予備の順=${subs}・今日使えない予備=${subNames(subsOut()) || 'なし'}・話が終わったら次へ=${settings.autoNext ? 'オン' : 'オフ'}`,
     `今日のGemini：${geminiQuota().rows.map((r) => `${MODEL_NAME[r.m]} ${r.used}/${r.limit}回${r.gone ? '（使い切り）' : ''}`).join('・')}${geminiOthers().at ? `（ほかの端末の分も足した・${hms(geminiOthers().at)}）` : '（この端末の分だけ）'}`,
     `保存の場所：${space}・保存の上限${settings.cacheGB}GB・つながり=${dbBroken ? `おかしい（${hms(dbBroken)}）` : 'ふつう'}`,
+    `ほかのHTMLアプリの中身：${await othersSeen()}`,
     `ブックマーク：${marks.length}件・まとめて書き出すボタン=${$('#marksExpBtn') ? 'ある' : 'ない'}`,
     ...await tocWeek().catch(() => ['目次：調べられない']),
     `順番待ち：残り${saver.queue.length}話${saver.job ? `・作っている話 ${saver.job.done}/${saver.job.n}段落` : ''}${saver.paused ? `・止めている（${saver.paused}）` : ''}`,
